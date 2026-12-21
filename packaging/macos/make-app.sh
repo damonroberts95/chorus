@@ -119,6 +119,13 @@ for binary in oxidezapd oxidezap-cli; do
 done
 codesign --force --sign "$identity" --identifier org.oxidezap.client.local "$app"
 
+# Search keywords, so Spotlight finds the client by what it is a client for
+# as well as by its own name. A metadata attribute on the bundle folder, set
+# after signing; the signature does not cover it.
+keywords=$(printf '%s' '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><array><string>WhatsApp</string><string>Chorus</string><string>messages</string><string>chat</string></array></plist>' |
+    plutil -convert binary1 -o - - | xxd -p | tr -d '\n')
+xattr -wx com.apple.metadata:kMDItemKeywords "$keywords" "$app"
+
 # The Dock and Finder cache a bundle's icon by path. A rebuild in place with a
 # different ICON= kept showing the old picture whenever the app was not
 # running; re-registering the bundle makes them read the new one.
