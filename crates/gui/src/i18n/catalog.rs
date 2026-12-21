@@ -197,6 +197,9 @@ catalog! {
     NoCommunitiesYet => ("No communities yet", "Ainda não há comunidades");
     NoChatsYet => ("No chats yet", "Ainda não há conversas");
     PreviewLinesSetting => ("Message preview lines", "Linhas de prévia da mensagem");
+    AutomaticDownloads => ("Automatic downloads", "Downloads automáticos");
+    DownloadPhotosAutomatically => ("Download photos automatically", "Baixar fotos automaticamente");
+    DownloadPhotosAutomaticallyNote => ("Photos in the open chat download as they scroll into view, instead of waiting for a tap. New photos up to 4 MB always download as they arrive.", "As fotos da conversa aberta são baixadas ao aparecerem na tela, sem precisar tocar. Fotos novas de até 4 MB sempre são baixadas ao chegar.");
     AllAccounts => ("All accounts", "Todas as contas");
     LoadingAllAccounts => ("Loading every account's chats…", "Carregando as conversas de todas as contas…");
     ConversationsAppearHereOnceYourPhoneFinishesSyncing => ("Conversations appear here once your phone finishes syncing.", "As conversas aparecerão aqui quando o celular terminar de sincronizar.");

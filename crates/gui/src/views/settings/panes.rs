@@ -641,6 +641,34 @@ fn storage(
             ),
             metrics,
         ))
+        .when(crate::platform::media_prefs::is_configurable(), |el| {
+            let auto = crate::platform::media_prefs::auto_download_images();
+            let toggle = entity.clone();
+            el.child(group(
+                label(crate::tr!(AutomaticDownloads), metrics, cx),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(metrics.space_md())
+                    .child(
+                        gpui_component::checkbox::Checkbox::new("auto-download-images")
+                            .label(crate::tr!(DownloadPhotosAutomatically))
+                            .checked(auto)
+                            .on_click(move |checked, _, cx| {
+                                toggle.update(cx, |app, cx| {
+                                    app.set_auto_download_images(*checked, cx)
+                                });
+                            }),
+                    )
+                    .child(
+                        div()
+                            .text_size(metrics.text_meta())
+                            .text_color(cx.theme().muted_foreground)
+                            .child(crate::tr!(DownloadPhotosAutomaticallyNote)),
+                    ),
+                metrics,
+            ))
+        })
         .child(group(
             label(crate::tr!(MediaCache), metrics, cx),
             div()

@@ -961,6 +961,54 @@ impl WhatsAppApp {
 
     /// Called only for rows the virtual list lays out. Bound concurrency and
     /// remember failures so repainting cannot create a network retry loop.
+    /// Fetch a visible photo that history left as "tap to download", when
+    /// Settings says photos download by themselves.
+    ///
+    /// Bounded like the channel previews: the open chat only, two at once,
+    /// and each message tried once per account session — a failure keeps the
+    /// tap-to-download it had, rather than retrying on every repaint.
+    pub(crate) fn auto_download_image(
+        &mut self,
+        chat_jid: String,
+        message_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        if !crate::platform::media_prefs::auto_download_images()
+            || self.visible_chat.as_deref() != Some(chat_jid.as_str())
+            || !self.is_connected()
+            || self.downloads_in_flight.len() >= 2
+            || self.is_downloading(&message_id)
+            || self.channel_preview_attempts.len() >= 1024
+        {
+            return;
+        }
+        let Some(downloadable) = self
+            .selected_chat
+            .as_ref()
+            .filter(|jid| **jid == chat_jid)
+            .and_then(|jid| self.find_chat(jid))
+            .and_then(|chat| chat.messages.iter().find(|m| m.id == message_id))
+            .and_then(|m| m.media.as_ref())
+            .filter(|media| {
+                media.media_type == oxidezap_core::MediaType::Image
+                    && (media.data_is_preview || media.data.is_empty())
+            })
+            .and_then(|media| media.downloadable.clone())
+        else {
+            return;
+        };
+        match self
+            .channel_preview_attempts
+            .entry((chat_jid.clone(), message_id.clone()))
+        {
+            std::collections::hash_map::Entry::Occupied(_) => return,
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                entry.insert(false);
+            }
+        }
+        self.fetch_image(message_id, downloadable, false, Some(chat_jid), cx);
+    }
+
     pub(crate) fn improve_channel_preview(
         &mut self,
         chat_jid: String,

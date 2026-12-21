@@ -270,6 +270,23 @@ fn render_row(
                 cx.defer(move |cx| {
                     entity.update(cx, |app, cx| app.improve_channel_preview(chat, id, cx))
                 });
+            } else if crate::platform::media_prefs::auto_download_images()
+                && !chat_jid.ends_with("@newsletter")
+                && !entity.read(cx).awaiting_cached_media(chat_jid, msg)
+                && msg.media.as_ref().is_some_and(|media| {
+                    media.media_type == MediaType::Image
+                        && (media.data_is_preview || media.data.is_empty())
+                        && media.downloadable.is_some()
+                })
+            {
+                // A photo still drawn as "tap to download": fetch it, as a
+                // phone does, because the setting says to.
+                let entity = entity.clone();
+                let chat = chat_jid.to_string();
+                let id = message_id.clone();
+                cx.defer(move |cx| {
+                    entity.update(cx, |app, cx| app.auto_download_image(chat, id, cx))
+                });
             }
 
             let app = entity.read(cx);

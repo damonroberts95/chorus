@@ -557,6 +557,14 @@ impl WhatsAppApp {
         cx.notify();
     }
 
+    pub fn set_auto_download_images(&mut self, on: bool, cx: &mut Context<Self>) {
+        if let Err(error) = crate::platform::media_prefs::set_auto_download_images(on) {
+            error!("could not remember the photo download choice: {error}");
+            self.notify_user(error, Tone::Problem, cx);
+        }
+        cx.notify();
+    }
+
     pub fn set_log_level(&mut self, level: LogLevel, cx: &mut Context<Self>) {
         // This process, first and synchronously: it is one atomic store and
         // the point of the control.
