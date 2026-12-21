@@ -326,6 +326,11 @@ pub fn display_name(name: &str, is_own_number: bool) -> String {
 }
 
 /// Collapse whitespace so a multi-line message cannot stretch a fixed row.
+/// A message's text as a preview draws it: markers out, one line.
+pub(crate) fn preview_line(text: &str) -> String {
+    single_line(&plain_message_text(text))
+}
+
 fn single_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -419,6 +424,14 @@ mod tests {
         chat.messages.push(message(false, "ping"));
         let row = ChatRow::new(&chat, None, Some("   \n "), false);
         assert!(matches!(row.preview, Preview::Message { .. }));
+    }
+
+    #[test]
+    fn a_preview_line_is_one_line_without_markers() {
+        assert_eq!(
+            preview_line("*Sorry* I went out\n\nThen had to   figure it out"),
+            "Sorry I went out Then had to figure it out"
+        );
     }
 
     #[test]

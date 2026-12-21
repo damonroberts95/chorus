@@ -93,7 +93,9 @@ impl InboxRow {
                     prefix: (message.from_me && self.is_group())
                         .then(|| crate::tr!(You).to_string()),
                     glyph: None,
-                    text: message.text.clone(),
+                    // One unstyled line, as the account list draws it: the
+                    // raw text keeps its newlines and format markers.
+                    text: super::chat_row::preview_line(&message.text),
                     status: None,
                 },
             },
