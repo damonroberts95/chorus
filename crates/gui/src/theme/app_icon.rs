@@ -13,7 +13,7 @@ pub enum AppIcon {
     /// The icon the application ships with.
     #[default]
     Original,
-    /// A green chat-bubble icon, for people who look for a messaging app by
+    /// The same logo in green, for people who look for a messaging app by
     /// its colour.
     Green,
 }
@@ -42,7 +42,7 @@ impl AppIcon {
         match self {
             Self::Original => None,
             Self::Green => Some(include_bytes!(
-                "../../../../packaging/icons/chorus-green-1024.png"
+                "../../../../packaging/icons/oxidezap-green.png"
             )),
         }
     }

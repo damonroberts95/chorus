@@ -25,7 +25,7 @@ app="$out/oxidezap.app"
 # ICON=green bundles the green alternative (Settings > Appearance > App
 # icon changes the Dock while the app runs; this is what Finder shows).
 case "${ICON:-original}" in
-    green) icon_source="$root/packaging/icons/chorus-green-1024.png" ;;
+    green) icon_source="$root/packaging/icons/oxidezap-green.png" ;;
     *) icon_source="$root/packaging/linux/org.oxidezap.client.local.png" ;;
 esac
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/crates/gui/Cargo.toml" | head -n 1)
