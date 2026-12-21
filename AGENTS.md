@@ -177,6 +177,8 @@ the detail and the measurements this file deliberately does not.
 - **[docs/web.md](docs/web.md)** — the page: its own daemon, the tab claim, the
   relay, media, service-worker caching, and what a page cannot do.
 - **[docs/building.md](docs/building.md)** — every build beyond the ones above.
+- **[docs/theming.md](docs/theming.md)** — the `theme.json` reference: every
+  key, colour role, preset and where the file lives.
 - **[docs/ci.md](docs/ci.md)** — the library dependency, and why the Actions
   cache budget decides how long a pull request waits.
 - **[docs/linux-packaging.md](docs/linux-packaging.md)** — the AppImage, deb
