@@ -121,6 +121,28 @@ pub(super) struct InboxState {
     _refresh: Task<()>,
 }
 
+/// Decode the rows' pictures from the shared media cache, off the main
+/// thread; every account's are there under their own key. Only the ones not
+/// already in memory are read.
+async fn load_pictures(rows: &[InboxRow], cx: &mut gpui::AsyncApp) {
+    let keys: Vec<String> = rows
+        .iter()
+        .filter_map(|row| row.picture.clone())
+        .filter(|key| crate::session::get_avatar_image(key).is_none())
+        .collect();
+    if keys.is_empty() {
+        return;
+    }
+    cx.background_spawn(async move {
+        if let Some(cache) = crate::session::Session::retained_media_cache() {
+            for key in &keys {
+                let _ = cache.image_source(key);
+            }
+        }
+    })
+    .await;
+}
+
 /// Every account's chats as one list, newest activity first. Ties keep the
 /// accounts in order so the list does not shuffle between refreshes.
 pub(crate) fn merge(accounts: Vec<oxidezap_ipc::AccountInbox>) -> Vec<InboxRow> {
@@ -224,23 +246,7 @@ impl WhatsAppApp {
                 return;
             };
             let rows = merge(accounts);
-            // Pictures come from the shared media cache, read and decoded off
-            // the main thread; every account's are there under their own key.
-            let keys: Vec<String> = rows
-                .iter()
-                .filter_map(|row| row.picture.clone())
-                .filter(|key| crate::session::get_avatar_image(key).is_none())
-                .collect();
-            if !keys.is_empty() {
-                cx.background_spawn(async move {
-                    if let Some(cache) = crate::session::Session::retained_media_cache() {
-                        for key in &keys {
-                            let _ = cache.image_source(key);
-                        }
-                    }
-                })
-                .await;
-            }
+            load_pictures(&rows, cx).await;
             let _ = app.update(cx, |app, cx| {
                 if let Some(inbox) = app.inbox.as_mut() {
                     inbox.rows = rows;
@@ -248,6 +254,21 @@ impl WhatsAppApp {
                     cx.notify();
                 }
             });
+        })
+        .detach();
+    }
+
+    /// Put the inbox's pictures back after something emptied the decoded
+    /// picture cache — an account switch does, for the account list's sake —
+    /// rather than leaving initials until the next refresh.
+    pub(super) fn reload_inbox_pictures(&mut self, cx: &mut Context<Self>) {
+        let Some(inbox) = self.inbox.as_ref() else {
+            return;
+        };
+        let rows = inbox.rows.clone();
+        cx.spawn(async move |app: WeakEntity<Self>, cx| {
+            load_pictures(&rows, cx).await;
+            let _ = app.update(cx, |_, cx| cx.notify());
         })
         .detach();
     }

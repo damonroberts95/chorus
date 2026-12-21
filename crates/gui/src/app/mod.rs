@@ -2580,6 +2580,9 @@ impl WhatsAppApp {
         self.decoded_images.borrow_mut().clear();
         self.avatar_manager.clear();
         self.avatar_manager.set_session(None);
+        // The unified inbox shows every account's pictures, and the line
+        // above dropped them all.
+        self.reload_inbox_pictures(cx);
         self.last_avatar_window_fingerprint = None;
         let _ = crate::session::avatar::rotate_account_scope();
         self.sticker_validation.borrow_mut().clear();
