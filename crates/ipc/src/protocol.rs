@@ -290,6 +290,16 @@ pub struct AccountOverview {
     pub identity: Option<AccountIdentity>,
 }
 
+/// One account's most recent chats, for a front end that lists every
+/// account's conversations together.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountInbox {
+    pub account: oxidezap_core::AccountId,
+    /// Newest activity first, at most the limit asked for. Pinned order is
+    /// the account's own business and is not applied here.
+    pub chats: Vec<ChatSummary>,
+}
+
 /// Current set of local accounts. Intermediate lifecycle states may be
 /// coalesced because consumers need the latest set, not every transition.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -405,6 +415,11 @@ pub enum DaemonMessage {
     Accounts {
         id: RequestId,
         snapshot: AccountsSnapshot,
+    },
+    /// Every account's recent chats, answering [`ClientRequest::Inbox`].
+    Inbox {
+        id: RequestId,
+        accounts: Vec<AccountInbox>,
     },
     /// The id [`ClientRequest::CreateAccount`] allocated, and the account it
     /// named is already registered and running — an [`ClientScope::Account`]
@@ -683,6 +698,7 @@ impl ClientRequest {
         matches!(
             self,
             Self::ListAccounts
+                | Self::Inbox { .. }
                 | Self::CreateAccount
                 | Self::RelinkAccount { .. }
                 | Self::ResetAccount { .. }
@@ -1037,6 +1053,11 @@ pub enum ClientRequest {
     },
     /// Ask for the current account set on a control connection.
     ListAccounts,
+    /// Ask for every account's most recent chats, `limit` per account, on a
+    /// control connection. Answered by [`DaemonMessage::Inbox`].
+    Inbox {
+        limit: u32,
+    },
     /// Allocate a new, unpaired account slot and start its runtime.
     ///
     /// Answered by [`DaemonMessage::AccountCreated`], naming the id the
@@ -1644,6 +1665,7 @@ mod tests {
         let id = oxidezap_core::AccountId::new(2).expect("positive account id");
         let requests = [
             ClientRequest::ListAccounts,
+            ClientRequest::Inbox { limit: 20 },
             ClientRequest::CreateAccount,
             ClientRequest::ResetAccount { account: id },
             ClientRequest::RemoveAccount { account: id },

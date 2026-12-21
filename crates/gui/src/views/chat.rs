@@ -306,6 +306,7 @@ pub fn render_connected_view(
             app.unread_destination_count(Destination::Communities),
         ],
         app.account_chips(),
+        app.inbox_open(),
         entity.clone(),
         layout,
         cx,
@@ -331,6 +332,14 @@ pub fn render_connected_view(
         .min_w_0()
         .bg(cx.theme().sidebar)
         .when(layout.show_sidebar(), |el| match status_list {
+            _ if app.inbox_open() => el.child(crate::components::render_inbox(
+                app.inbox_rows().to_vec(),
+                app.inbox_loaded(),
+                app.account_chips(),
+                entity.clone(),
+                layout,
+                cx,
+            )),
             Some(props) => el.child(render_status_list(props, entity.clone(), layout, cx)),
             None => el.child(render_chat_list(
                 list_props,

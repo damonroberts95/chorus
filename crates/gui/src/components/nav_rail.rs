@@ -25,6 +25,7 @@ pub fn render_nav_rail(
     current: Destination,
     unread: [usize; 4],
     accounts: Vec<AccountChip>,
+    inbox_open: bool,
     entity: Entity<WhatsAppApp>,
     layout: ResponsiveLayout,
     cx: &App,
@@ -71,8 +72,9 @@ pub fn render_nav_rail(
     };
 
     // A phone's bar has no foot to hold them, and Settings lists them there.
-    let switcher = (!is_mobile && !accounts.is_empty())
-        .then(|| render_account_switcher(accounts, target, entity.clone(), metrics, cx));
+    let switcher = (!is_mobile && !accounts.is_empty()).then(|| {
+        render_account_switcher(accounts, inbox_open, target, entity.clone(), metrics, cx)
+    });
 
     base.children(
         Destination::ALL
@@ -96,12 +98,39 @@ pub fn render_nav_rail(
 /// The accounts, pushed to the foot of the strip, and the way to add one.
 fn render_account_switcher(
     accounts: Vec<AccountChip>,
+    inbox_open: bool,
     target: gpui::Pixels,
     entity: Entity<WhatsAppApp>,
     metrics: Metrics,
     cx: &App,
 ) -> impl IntoElement + use<> {
     let add = entity.clone();
+    let inbox = entity.clone();
+    // Every account's chats together, which only means something with more
+    // than one account to gather from.
+    let all = (accounts.len() > 1).then(|| {
+        Button::new("account-inbox")
+            .ghost()
+            .selected(inbox_open)
+            .accessibility_label(crate::tr!(AllAccounts))
+            .debug_selector(|| "account-inbox".into())
+            .size(target)
+            .rounded(metrics.radius_md())
+            .tooltip(crate::tr!(AllAccounts))
+            .cursor_pointer()
+            .on_click(move |_, _, cx| {
+                inbox.update(cx, |app, cx| app.toggle_inbox(cx));
+            })
+            .child(
+                Icon::from(crate::components::ProductIcon::Users)
+                    .size(metrics.icon())
+                    .text_color(if inbox_open {
+                        cx.theme().primary
+                    } else {
+                        parts::subtle(cx)
+                    }),
+            )
+    });
     div()
         .id("account-switcher")
         .debug_selector(|| "account-switcher".into())
@@ -113,6 +142,7 @@ fn render_account_switcher(
         .justify_end()
         .gap(metrics.space_sm())
         .pb(metrics.space_lg())
+        .children(all)
         .children(accounts.into_iter().enumerate().map(|(index, chip)| {
             let entity = entity.clone();
             let account = chip.id;

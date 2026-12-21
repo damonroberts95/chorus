@@ -488,6 +488,35 @@ impl AccountRegistry {
         self.overview.borrow().clone()
     }
 
+    /// Every account's most recent chats, newest first, `limit` each.
+    ///
+    /// Read from each hub's own snapshot, so an account nobody has a window
+    /// on answers from the same state a window attaching to it would see.
+    /// The status broadcast is left out: it is not a conversation.
+    #[must_use]
+    pub fn inbox(&self, limit: usize) -> Vec<oxidezap_ipc::AccountInbox> {
+        self.runtimes()
+            .into_iter()
+            .map(|runtime| {
+                let mut chats: Vec<_> = runtime
+                    .hub()
+                    .snapshot()
+                    .chats
+                    .into_iter()
+                    .filter(|chat| !chat.is_status())
+                    .collect();
+                chats.sort_by_key(|chat| {
+                    std::cmp::Reverse(chat.last_message.as_ref().map_or(0, |m| m.timestamp_ms))
+                });
+                chats.truncate(limit);
+                oxidezap_ipc::AccountInbox {
+                    account: runtime.id(),
+                    chats,
+                }
+            })
+            .collect()
+    }
+
     /// Every registered runtime, in id order.
     ///
     /// For the control plane's global requests — a window belongs to whoever

@@ -19,6 +19,8 @@ pub(crate) mod editing;
 mod events;
 pub use editing::EditMessage;
 mod forward;
+mod inbox;
+pub use inbox::InboxRow;
 #[cfg(test)]
 mod frame_cost;
 mod media;
@@ -803,6 +805,11 @@ pub struct WhatsAppApp {
     /// Where each account's own picture is in the media cache, kept across
     /// restarts so the switcher can draw accounts not yet shown this run.
     remembered_pictures: crate::platform::account_pictures::AccountPictures,
+    /// The unified inbox, while it is open.
+    inbox: Option<inbox::InboxState>,
+    /// A chat an inbox click asked for on another account, opened once that
+    /// account is showing and its list has it.
+    inbox_target: Option<(oxidezap_core::AccountId, String)>,
     /// Bumped on account departure; async file drops and web pastes capture
     /// it before reading so an old account cannot offer files in a new one.
     incoming_file_epoch: u64,
@@ -1408,6 +1415,7 @@ impl WhatsAppApp {
                         // A link intent queued before this load may be
                         // answerable by it, for the same reason a click is.
                         app.retry_pending_open_chat(cx);
+                        app.retry_inbox_target(cx);
                         if bearing {
                             app.sweep_retained_media(cx);
                         }
@@ -1652,6 +1660,8 @@ impl WhatsAppApp {
             own_picture_key: None,
             account_pictures: HashMap::new(),
             remembered_pictures: crate::platform::account_pictures::AccountPictures::load(),
+            inbox: None,
+            inbox_target: None,
             control_event_task: None,
             recorder: cx.new(|_| recording::Recorder::new()),
             audio_player: AudioPlayer::new(),

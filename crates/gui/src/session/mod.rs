@@ -348,6 +348,8 @@ enum Awaiting {
     /// choose between an empty conversation and a notice.
     ContactCheck(oneshot::Sender<Result<CheckedNumber, Failure>>),
     Account(oneshot::Sender<Result<oxidezap_core::AccountId, String>>),
+    /// Every account's recent chats, for the unified inbox.
+    Inbox(oneshot::Sender<Result<Vec<oxidezap_ipc::AccountInbox>, String>>),
     /// A message mutation whose result must reach the action that opened it.
     Mutation(oneshot::Sender<Result<(), Failure>>),
     /// A mutation whose payload was staged through the media cache: a photo
@@ -430,6 +432,7 @@ impl Awaiting {
     fn is_abandoned(&self) -> bool {
         match self {
             Self::Account(tx) => tx.is_closed(),
+            Self::Inbox(tx) => tx.is_closed(),
             Self::Mutation(tx) => tx.is_closed(),
             Self::StagedMutation { tx, .. } => tx.is_closed(),
             Self::SyncedStickers(tx) => tx.is_closed(),
@@ -469,6 +472,9 @@ impl Awaiting {
         let detail = failure.detail.as_str();
         match self {
             Self::Account(tx) => {
+                let _ = tx.send(Err(detail.to_string()));
+            }
+            Self::Inbox(tx) => {
                 let _ = tx.send(Err(detail.to_string()));
             }
             Self::CallDevices(tx) => {
@@ -1996,6 +2002,17 @@ impl SessionHandle {
     pub fn create_account(&self) -> oneshot::Receiver<Result<oxidezap_core::AccountId, String>> {
         let (tx, rx) = oneshot::channel();
         self.ask(ClientRequest::CreateAccount, Awaiting::Account(tx));
+        rx
+    }
+
+    /// Every account's most recent chats, `limit` each. A control-plane
+    /// request; an error means the daemon could not answer it.
+    pub fn inbox(
+        &self,
+        limit: u32,
+    ) -> oneshot::Receiver<Result<Vec<oxidezap_ipc::AccountInbox>, String>> {
+        let (tx, rx) = oneshot::channel();
+        self.ask(ClientRequest::Inbox { limit }, Awaiting::Inbox(tx));
         rx
     }
 

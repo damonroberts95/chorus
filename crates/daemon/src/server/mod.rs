@@ -852,6 +852,18 @@ where
                                 },
                             )?,
                         }),
+                        ClientRequest::Inbox { limit } => Some(match id {
+                            Some(id) => serde_json::to_string(&DaemonMessage::Inbox {
+                                id,
+                                accounts: registry.inbox(limit as usize),
+                            })?,
+                            None => error_frame(
+                                None,
+                                ProtocolError::Malformed {
+                                    detail: "an inbox listing needs an id to answer under".to_string(),
+                                },
+                            )?,
+                        }),
                         ClientRequest::CreateAccount => Some(create_account(&registry, id).await?),
                         ClientRequest::RelinkAccount { account } => Some(match id {
                             Some(id) => match registry.relink(account).await {

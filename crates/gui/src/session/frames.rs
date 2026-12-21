@@ -326,6 +326,11 @@ impl<'a> Frames<'a> {
             | DaemonMessage::Accounts { snapshot, .. } => {
                 self.publish(FromDaemon::Accounts(snapshot))?;
             }
+            DaemonMessage::Inbox { id, accounts } => {
+                if let Some(Awaiting::Inbox(tx)) = take_pending(self.pending, id) {
+                    let _ = tx.send(Ok(accounts));
+                }
+            }
             DaemonMessage::AccountCreated { id, account } => {
                 if let Some(Awaiting::Account(tx)) = take_pending(self.pending, id) {
                     let _ = tx.send(Ok(account));

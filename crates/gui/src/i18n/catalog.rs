@@ -196,6 +196,8 @@ catalog! {
     NoChannelsYet => ("No channels yet", "Ainda não há canais");
     NoCommunitiesYet => ("No communities yet", "Ainda não há comunidades");
     NoChatsYet => ("No chats yet", "Ainda não há conversas");
+    AllAccounts => ("All accounts", "Todas as contas");
+    LoadingAllAccounts => ("Loading every account's chats…", "Carregando as conversas de todas as contas…");
     ConversationsAppearHereOnceYourPhoneFinishesSyncing => ("Conversations appear here once your phone finishes syncing.", "As conversas aparecerão aqui quando o celular terminar de sincronizar.");
     Status => ("Status", "Status");
     PickSomeoneOnTheLeftToSeeWhatTheyPosted => ("Pick someone on the left to see what they posted.", "Selecione alguém à esquerda para ver suas publicações.");
