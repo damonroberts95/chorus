@@ -777,6 +777,9 @@ pub struct WhatsAppClient {
     /// while the process is offline); a live message in an unnamed special
     /// chat asks for just that chat.
     resolve_chat_names: chat_names::ChatNameResolveSignal,
+    /// What a front end is looking at, and so whether to appear online and
+    /// whose presence to follow. See [`Self::set_attention`].
+    attention: Arc<std::sync::Mutex<mutations::Attention>>,
 }
 
 fn live_content_fallback(message: &wa::Message, has_media: bool) -> String {
@@ -841,6 +844,7 @@ impl WhatsAppClient {
             history_budget,
             resolve_avatars,
             resolve_chat_names,
+            attention: Arc::default(),
         })
     }
 

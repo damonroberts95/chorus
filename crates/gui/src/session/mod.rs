@@ -97,8 +97,8 @@ use oxidezap_ipc::{CallAction, ClientRequest, Link, PageCursor, Request, Request
 // so `Typing` and `Download` read at the call site as what they are: the
 // request's own payload, built here and moved onto the wire unchanged.
 use oxidezap_ipc::{
-    Download, EditMessage, LoadChats, LoadMessages, MarkRead, MarkStatusWatched, RevokeMessage,
-    SendAudio, SendMedia, SendReaction, SendText, Typing, VotePoll,
+    Attention, Download, EditMessage, LoadChats, LoadMessages, MarkRead, MarkStatusWatched,
+    RevokeMessage, SendAudio, SendMedia, SendReaction, SendText, Typing, VotePoll,
 };
 use portable_atomic::AtomicU64;
 use tokio::sync::oneshot;
@@ -1529,6 +1529,12 @@ impl SessionHandle {
                 }
             }),
         );
+    }
+
+    /// Whether this window is being looked at, and which contact it shows.
+    /// See [`ClientRequest::Attention`].
+    pub fn attention(&self, focused: bool, watching: Option<String>) {
+        self.tell(ClientRequest::Attention(Attention { focused, watching }));
     }
 
     pub fn send_composing(&self, jid: &str) {

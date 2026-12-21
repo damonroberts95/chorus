@@ -909,6 +909,15 @@ pub struct InstallPlugin {
     pub upload: String,
 }
 
+/// Whether a window is being looked at, and which one-to-one chat it shows.
+/// See [`ClientRequest::Attention`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Attention {
+    pub focused: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watching: Option<String>,
+}
+
 /// Whether we are typing at a peer. See [`ClientRequest::Typing`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Typing {
@@ -1121,6 +1130,11 @@ pub enum ClientRequest {
     /// Tell the peer whether we are typing. One request rather than two,
     /// because it is one piece of state with two values.
     Typing(Typing),
+    /// The window is in front (or no longer is), showing this contact. The
+    /// account appears online and follows that contact's online state and
+    /// last seen while it is; a focused window repeats this every thirty
+    /// seconds, and the daemon goes back offline when it stops.
+    Attention(Attention),
     Call(CallAction),
     CallDevices(Box<CallDeviceAction>),
     /// Fetch media the daemon has not cached yet.
@@ -2339,6 +2353,14 @@ mod tests {
                     composing: true,
                 }),
                 r#"{"request":"typing","jid":"559900000001@s.whatsapp.net","composing":true}"#
+                    .to_string(),
+            ),
+            (
+                ClientRequest::Attention(Attention {
+                    focused: true,
+                    watching: Some("559900000001@s.whatsapp.net".into()),
+                }),
+                r#"{"request":"attention","focused":true,"watching":"559900000001@s.whatsapp.net"}"#
                     .to_string(),
             ),
             (

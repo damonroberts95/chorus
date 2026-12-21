@@ -679,6 +679,79 @@ impl WhatsAppClient {
         })
     }
 
+    /// A front end's attention: whether its window is in front, and which
+    /// one-to-one chat it shows.
+    ///
+    /// WhatsApp tells a client someone's online state and last seen only for
+    /// a contact it has subscribed to, and only while the client itself is
+    /// online. This process stays offline by design (see
+    /// `persistent_companion`): it outlives every window, and appearing
+    /// online away from the phone diverts notifications. So it is online
+    /// exactly while a window says it is being looked at, as the official
+    /// web client is while its tab has focus.
+    ///
+    /// The claim is a lease. A focused window repeats it well inside
+    /// [`ATTENTION_LEASE`]; one that crashes, sleeps or loses its connection
+    /// stops repeating, and the lease lapses back to offline rather than
+    /// leaving the account online with nobody there.
+    pub fn set_attention(&self, focused: bool, watching: Option<String>) {
+        let session = self.session.clone();
+        let attention = self.attention.clone();
+        let (previous, was_focused, generation) = {
+            let mut state = attention.lock().unwrap_or_else(|e| e.into_inner());
+            state.generation = state.generation.wrapping_add(1);
+            let previous = std::mem::replace(&mut state.watching, watching.clone());
+            let was_focused = std::mem::replace(&mut state.focused, focused);
+            (previous, was_focused, state.generation)
+        };
+        self.exec.spawn(async move {
+            let Some(live) = session.lock().await.clone() else {
+                return;
+            };
+            let presence = live.client.presence();
+            if previous != watching
+                && let Some(jid) = previous.as_deref().and_then(|j| j.parse::<Jid>().ok())
+            {
+                let _ = presence.unsubscribe(&jid).await;
+            }
+            if focused {
+                // Every renewal, not only the first: a reconnect announces
+                // offline again (`announce_background_presence`), and the next
+                // renewal is what puts a watched window back online.
+                if let Err(e) = presence.set_available().await {
+                    log::debug!("could not appear online: {e}");
+                }
+            } else if was_focused && let Err(e) = presence.set_unavailable().await {
+                log::debug!("could not appear offline: {e}");
+            }
+            if previous != watching
+                && let Some(jid) = watching.as_deref().and_then(|j| j.parse::<Jid>().ok())
+                && let Err(e) = presence.subscribe(jid).await
+            {
+                log::debug!("could not follow presence: {e}");
+            }
+            if !focused {
+                return;
+            }
+            oxidezap_platform::sleep(ATTENTION_LEASE).await;
+            let lapsed = {
+                let mut state = attention.lock().unwrap_or_else(|e| e.into_inner());
+                let lapsed = state.generation == generation && state.focused;
+                if lapsed {
+                    state.focused = false;
+                }
+                lapsed.then(|| state.watching.take())
+            };
+            let Some(watching) = lapsed else {
+                return;
+            };
+            if let Some(jid) = watching.as_deref().and_then(|j| j.parse::<Jid>().ok()) {
+                let _ = presence.unsubscribe(&jid).await;
+            }
+            let _ = presence.set_unavailable().await;
+        });
+    }
+
     /// Send the "recording audio" chat state. Fire and forget, like the
     /// composing and paused indicators it joins.
     pub fn send_recording(&self, jid_str: &str) {
@@ -857,4 +930,17 @@ async fn forward_one(
         log::warn!("message was forwarded but its acknowledgement could not be tracked: {error}");
     }
     Ok(result.message_id.into_string())
+}
+
+/// How long a window's claim to be looking lasts without being repeated.
+/// The window repeats it every thirty seconds.
+pub const ATTENTION_LEASE: std::time::Duration = std::time::Duration::from_secs(75);
+
+/// See [`WhatsAppClient::set_attention`].
+#[derive(Debug, Default)]
+pub(crate) struct Attention {
+    focused: bool,
+    watching: Option<String>,
+    /// Bumped by every claim, so a lease timer can tell whether it was renewed.
+    generation: u64,
 }

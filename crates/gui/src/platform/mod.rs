@@ -46,6 +46,7 @@ pub(crate) mod notifications;
 pub mod picker;
 pub mod plugins;
 pub mod prefs;
+pub mod presence_prefs;
 pub mod startup;
 pub mod window_identity;
 

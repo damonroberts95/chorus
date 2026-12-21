@@ -196,6 +196,9 @@ catalog! {
     NoChannelsYet => ("No channels yet", "Ainda não há canais");
     NoCommunitiesYet => ("No communities yet", "Ainda não há comunidades");
     NoChatsYet => ("No chats yet", "Ainda não há conversas");
+    OnlineAndLastSeen => ("Online and last seen", "Online e visto por último");
+    ShowMeOnline => ("Show me online while this window is in front", "Mostrar-me online enquanto esta janela estiver em primeiro plano");
+    ShowMeOnlineNote => ("WhatsApp only shares others' online status and last seen with you while you appear online. Your own last seen privacy setting on your phone still applies both ways.", "O WhatsApp só mostra o status online e o visto por último dos outros enquanto você aparece online. A sua configuração de privacidade do visto por último no celular continua valendo nos dois sentidos.");
     ConversationsAppearHereOnceYourPhoneFinishesSyncing => ("Conversations appear here once your phone finishes syncing.", "As conversas aparecerão aqui quando o celular terminar de sincronizar.");
     Status => ("Status", "Status");
     PickSomeoneOnTheLeftToSeeWhatTheyPosted => ("Pick someone on the left to see what they posted.", "Selecione alguém à esquerda para ver suas publicações.");

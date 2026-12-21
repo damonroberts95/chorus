@@ -791,6 +791,10 @@ pub struct WhatsAppApp {
     keyboard_owner: Option<KeyboardOwner>,
     window_focused: bool,
     window_activation: Option<gpui::Subscription>,
+    /// The last attention claim sent to the daemon, and how many ticks ago.
+    /// See [`Self::sync_attention`].
+    attention_sent: Option<(bool, Option<String>)>,
+    attention_age: u8,
     /// Incoming messages this process has already surfaced to the operating
     /// system. The session may redeliver an event while reconnecting, and a
     /// notification is a user-visible side effect rather than an idempotent
@@ -1531,6 +1535,8 @@ impl WhatsAppApp {
             root_focus: cx.focus_handle(),
             keyboard_owner: None,
             window_focused: false,
+            attention_sent: None,
+            attention_age: 0,
             window_activation: None,
             notified_messages: IndexMap::new(),
             notification_window: None,
@@ -2332,6 +2338,7 @@ impl WhatsAppApp {
         // Only the key window is actually receiving input and may claim that
         // its visible conversation was read.
         self.window_focused = window.is_window_active();
+        self.start_attention_ticker(cx);
         self.window_activation = Some(cx.observe_window_activation(window, |app, window, cx| {
             let focused = window.is_window_active();
             if app.window_focused == focused {
@@ -2343,6 +2350,60 @@ impl WhatsAppApp {
             }
             cx.notify();
         }));
+    }
+
+    /// Every two seconds, compare what the window is showing with the last
+    /// attention claim, and tell the daemon on a change or once the claim is
+    /// thirty seconds old. A poll rather than a hook at each place focus or
+    /// the open chat can change: those are many, and a missed one would leave
+    /// the account online with nobody looking.
+    fn start_attention_ticker(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |app: WeakEntity<Self>, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(2))
+                    .await;
+                if app.update(cx, |app, _| app.sync_attention()).is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn sync_attention(&mut self) {
+        /// Ticks between renewals of an unchanged claim: thirty seconds,
+        /// well inside the daemon's 75-second lease.
+        const RENEW_TICKS: u8 = 15;
+        let Some(client) = self.client.as_ref() else {
+            self.attention_sent = None;
+            return;
+        };
+        let focused = self.window_focused
+            && crate::platform::application_is_active()
+            && crate::platform::presence_prefs::show_online();
+        // Only a person has a last seen: not a group, a channel or a status.
+        let watching = self
+            .visible_chat
+            .clone()
+            .filter(|jid| focused && (jid.ends_with("@s.whatsapp.net") || jid.ends_with("@lid")));
+        let want = (focused, watching);
+        self.attention_age = self.attention_age.saturating_add(1);
+        let changed = self.attention_sent.as_ref() != Some(&want);
+        // An unfocused claim needs no renewal: offline is where the daemon
+        // ends up on its own.
+        let renew = want.0 && self.attention_age >= RENEW_TICKS;
+        if !changed && !renew {
+            return;
+        }
+        // Nothing sent yet and nothing to claim: the daemon is offline already.
+        if self.attention_sent.is_none() && !want.0 {
+            self.attention_sent = Some(want);
+            return;
+        }
+        client.attention(want.0, want.1.clone());
+        self.attention_sent = Some(want);
+        self.attention_age = 0;
     }
 
     fn resume_visible_read(&mut self, cx: &mut Context<Self>) {

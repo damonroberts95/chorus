@@ -532,6 +532,19 @@ impl WhatsAppApp {
         cx.notify();
     }
 
+    /// Choose whether a focused window shows the account online, which is
+    /// also what lets the conversation header show others' last seen.
+    pub fn set_show_online(&mut self, on: bool, cx: &mut Context<Self>) {
+        if let Err(error) = crate::platform::presence_prefs::set_show_online(on) {
+            error!("could not remember the online choice: {error}");
+            self.notify_user(error, Tone::Problem, cx);
+        }
+        // Now, not at the next tick: turning it off should take effect while
+        // the person is watching the switch.
+        self.sync_attention();
+        cx.notify();
+    }
+
     pub fn set_log_level(&mut self, level: LogLevel, cx: &mut Context<Self>) {
         // This process, first and synchronously: it is one atomic store and
         // the point of the control.

@@ -1818,6 +1818,10 @@ impl Bridge {
             | Action::GroupMembers { .. } => {
                 CommandOutcome::Refused("a store read reached the wrong path".to_string())
             }
+            Action::Attention(oxidezap_ipc::Attention { focused, watching }) => {
+                client.set_attention(focused, watching);
+                CommandOutcome::Accepted
+            }
             Action::Typing(oxidezap_ipc::Typing { jid, composing }) => {
                 if composing {
                     client.send_composing(&jid);

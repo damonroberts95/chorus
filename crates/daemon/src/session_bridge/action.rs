@@ -75,6 +75,7 @@ pub enum Action {
     MarkAudioPlayed(oxidezap_ipc::MarkAudioPlayed),
     MarkStatusWatched(oxidezap_ipc::MarkStatusWatched),
     Typing(oxidezap_ipc::Typing),
+    Attention(oxidezap_ipc::Attention),
     Call(CallAction),
     CallDevices {
         id: RequestId,

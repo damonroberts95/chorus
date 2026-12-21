@@ -272,6 +272,9 @@ pub(super) async fn handle_request(
         ClientRequest::Typing(request) => {
             acted(dispatch(hub, commands, Action::Typing(request)).await)
         }
+        ClientRequest::Attention(request) => {
+            acted(dispatch(hub, commands, Action::Attention(request)).await)
+        }
         ClientRequest::VotePoll(request) => {
             acted(dispatch(hub, commands, Action::VotePoll(request)).await)
         }

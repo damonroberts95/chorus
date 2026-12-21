@@ -466,6 +466,31 @@ fn privacy(entity: Entity<WhatsAppApp>, metrics: Metrics, cx: &App) -> AnyElemen
                 ),
             metrics,
         ))
+        .child({
+            let toggle = entity.clone();
+            group(
+                label(crate::tr!(OnlineAndLastSeen), metrics, cx),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(metrics.space_md())
+                    .child(
+                        gpui_component::checkbox::Checkbox::new("show-online")
+                            .label(crate::tr!(ShowMeOnline))
+                            .checked(crate::platform::presence_prefs::show_online())
+                            .on_click(move |checked, _, cx| {
+                                toggle.update(cx, |app, cx| app.set_show_online(*checked, cx));
+                            }),
+                    )
+                    .child(
+                        div()
+                            .text_size(metrics.text_meta())
+                            .text_color(cx.theme().muted_foreground)
+                            .child(crate::tr!(ShowMeOnlineNote)),
+                    ),
+                metrics,
+            )
+        })
         .child(group(
             label(crate::tr!(StartOver), metrics, cx),
             div()
