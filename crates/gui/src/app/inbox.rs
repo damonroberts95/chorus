@@ -51,6 +51,60 @@ impl InboxRow {
         }
     }
 
+    /// The row the account list would draw for this chat, so both lists
+    /// look and behave alike.
+    pub fn chat_row(&self) -> super::chat_row::ChatRow {
+        use super::chat_row::{ChatKind, ChatRow, Preview, Unread};
+        let chat = &self.chat;
+        let kind = if chat.jid.ends_with("@newsletter") {
+            ChatKind::Channel
+        } else if self.is_group() {
+            ChatKind::Group
+        } else {
+            ChatKind::Direct
+        };
+        ChatRow {
+            jid: chat.jid.clone(),
+            name: chat.name.clone(),
+            kind,
+            disambiguator: None,
+            is_group: self.is_group(),
+            group_hierarchy: chat.group_hierarchy.clone(),
+            hierarchy_label: None,
+            tree_depth: 0,
+            community_toggle_visible: false,
+            community_expanded: false,
+            hierarchy_context: false,
+            avatar_key: self.picture.clone(),
+            timestamp: chat
+                .last_message
+                .as_ref()
+                .and_then(|m| chrono::DateTime::from_timestamp_millis(m.timestamp_ms)),
+            unread: if chat.unread > 0 {
+                Unread::Count(chat.unread)
+            } else if chat.manually_unread {
+                Unread::Marked
+            } else {
+                Unread::None
+            },
+            preview: match &chat.last_message {
+                None => Preview::Empty,
+                Some(message) => Preview::Message {
+                    prefix: (message.from_me && self.is_group())
+                        .then(|| crate::tr!(You).to_string()),
+                    glyph: None,
+                    text: message.text.clone(),
+                    status: None,
+                },
+            },
+            pinned: chat.pinned_at_ms.is_some(),
+            muted_until: chat
+                .muted_until_ms
+                .and_then(chrono::DateTime::from_timestamp_millis),
+            account: Some(self.account),
+        }
+    }
+
     /// The account list's search: a lowercase query in the name or address.
     pub fn matches(&self, query: &str) -> bool {
         query.is_empty()
@@ -96,6 +150,13 @@ pub(crate) fn merge(accounts: Vec<oxidezap_ipc::AccountInbox>) -> Vec<InboxRow> 
 impl WhatsAppApp {
     pub fn inbox_open(&self) -> bool {
         self.inbox.is_some()
+    }
+
+    /// The row the conversation pane is showing, for the inbox to mark.
+    pub fn inbox_selection(&self) -> Option<(AccountId, String)> {
+        self.selected_chat
+            .clone()
+            .map(|jid| (self.account_selection.active, jid))
     }
 
     pub fn inbox_loaded(&self) -> bool {
@@ -192,8 +253,9 @@ impl WhatsAppApp {
     }
 
     /// Open a chat from the inbox, switching account first when it belongs
-    /// to another one. The inbox closes: the conversation is what was asked
-    /// for, and the account's own list is the one that can page.
+    /// to another one. The inbox stays: it is the list the person chose, and
+    /// the account switch underneath is an implementation detail of opening
+    /// the conversation.
     pub fn open_inbox_chat(
         &mut self,
         account: AccountId,
@@ -201,7 +263,6 @@ impl WhatsAppApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.inbox = None;
         if account == self.account_selection.active {
             self.inbox_target = None;
             self.select_chat(jid, ChatOpen::ToCompose, window, cx);

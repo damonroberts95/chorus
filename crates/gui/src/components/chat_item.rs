@@ -49,7 +49,12 @@ pub fn render_chat_item(
     };
 
     div()
-        .id(SharedString::from(format!("chat-{jid}")))
+        // Account-qualified in the unified inbox, where the same chat can be
+        // listed once per account.
+        .id(SharedString::from(match row.account {
+            Some(account) => format!("chat-{}-{jid}", account.get()),
+            None => format!("chat-{jid}"),
+        }))
         .debug_selector(|| "chat-row".into())
         .w_full()
         .h(layout.chat_item_height())
@@ -84,10 +89,14 @@ pub fn render_chat_item(
             )
         })
         .cursor_pointer()
-        .on_click(move |_, window, cx| {
-            entity.update(cx, |this, cx| {
-                this.select_chat(jid.clone(), ChatOpen::ToCompose, window, cx)
-            });
+        .on_click({
+            let account = row.account;
+            move |_, window, cx| {
+                entity.update(cx, |this, cx| match account {
+                    Some(account) => this.open_inbox_chat(account, jid.clone(), window, cx),
+                    None => this.select_chat(jid.clone(), ChatOpen::ToCompose, window, cx),
+                });
+            }
         })
         .when(row.community_toggle_visible, |el| {
             let hover = cx.theme().list_hover;

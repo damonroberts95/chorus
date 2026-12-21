@@ -340,6 +340,7 @@ pub fn render_connected_view(
                     search_input: app.chat_search_input(cx).cloned(),
                     filter: app.chat_filter(),
                     unread: app.inbox_unread(),
+                    selected: app.inbox_selection(),
                 },
                 entity.clone(),
                 layout,

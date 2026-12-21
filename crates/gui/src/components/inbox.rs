@@ -1,15 +1,18 @@
-//! The unified inbox list: every account's recent chats, newest first, each
-//! marked with the account it belongs to.
+//! The unified inbox list: every account's recent chats, newest first.
+//!
+//! Each row is the account list's own row component, so both lists look and
+//! behave alike; the one addition is the account's avatar in the corner of
+//! the chat's, which is the fact this list adds.
 
 use gpui::prelude::*;
-use gpui::{App, Entity, IntoElement, ParentElement, SharedString, Styled, div};
+use gpui::{App, Entity, IntoElement, ParentElement, Styled, div};
 use gpui_component::ActiveTheme;
 use gpui_component::Sizable as _;
 use gpui_component::button::ButtonVariants as _;
 use std::collections::HashMap;
 
 use crate::app::{AccountChip, InboxRow, WhatsAppApp};
-use crate::components::{Avatar, parts};
+use crate::components::{Avatar, parts, render_chat_item};
 use crate::responsive::ResponsiveLayout;
 
 pub struct InboxProps {
@@ -19,6 +22,8 @@ pub struct InboxProps {
     pub search_input: Option<Entity<gpui_component::input::InputState>>,
     pub filter: crate::app::ChatFilter,
     pub unread: usize,
+    /// The conversation on screen, as (account, chat), to mark its row.
+    pub selected: Option<(oxidezap_core::AccountId, String)>,
 }
 
 pub fn render_inbox(
@@ -34,10 +39,11 @@ pub fn render_inbox(
         search_input,
         filter,
         unread,
+        selected,
     } = props;
     let metrics = *layout.metrics();
     let chips: HashMap<_, _> = accounts.into_iter().map(|chip| (chip.id, chip)).collect();
-    let now_ms = wacore::time::now_millis();
+    let media = crate::session::Session::retained_media_cache();
 
     let title = div()
         .flex_shrink_0()
@@ -89,10 +95,20 @@ pub fn render_inbox(
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .px(metrics.space_md())
             .children(rows.into_iter().map(|row| {
+                let is_selected = selected
+                    .as_ref()
+                    .is_some_and(|(account, jid)| *account == row.account && *jid == row.chat.jid);
                 let chip = chips.get(&row.account).cloned();
-                render_row(row, chip, now_ms, entity.clone(), layout, cx)
+                render_row(
+                    row,
+                    chip,
+                    is_selected,
+                    media.clone(),
+                    entity.clone(),
+                    layout,
+                    cx,
+                )
             }))
     };
 
@@ -104,6 +120,8 @@ pub fn render_inbox(
         .flex_shrink_0()
         .flex()
         .flex_col()
+        .border_r_1()
+        .border_color(cx.theme().border)
         .child(title)
         .children(
             search_input
@@ -122,138 +140,47 @@ pub fn render_inbox(
 fn render_row(
     row: InboxRow,
     chip: Option<AccountChip>,
-    now_ms: i64,
+    is_selected: bool,
+    media: Option<std::sync::Arc<dyn crate::session::MediaCache>>,
     entity: Entity<WhatsAppApp>,
     layout: ResponsiveLayout,
     cx: &App,
 ) -> impl IntoElement + use<> {
     let metrics = *layout.metrics();
-    let account = row.account;
-    let chat = row.chat;
-    let picture_key = row.picture;
-    let jid = chat.jid.clone();
-    let id = SharedString::from(format!("inbox-{}-{}", account.get(), jid));
-    let unread = chat.has_unread() && !chat.is_muted(now_ms);
-    let preview = chat
-        .last_message
-        .as_ref()
-        .map(|message| message.text.clone())
-        .unwrap_or_default();
-    let time = chat
-        .last_message
-        .as_ref()
-        .and_then(|message| chrono::DateTime::from_timestamp_millis(message.timestamp_ms))
-        .map(|at| crate::utils::format_list_time(&at))
-        .unwrap_or_default();
-    let badge_size = metrics.space_xl();
-    let ground = cx.theme().sidebar;
-    let hover = cx.theme().list_hover;
-    let is_group = jid.ends_with("@g.us");
-
-    let picture = div()
+    let badge = metrics.space_xl();
+    let avatar = layout.avatar_size();
+    let ground = if is_selected {
+        cx.theme().list_active
+    } else {
+        cx.theme().sidebar
+    };
+    div()
         .relative()
-        .flex_shrink_0()
-        .child(
-            Avatar::new(jid.clone(), &chat.name, layout.avatar_size())
-                .group(is_group)
-                .on(ground)
-                .picture_source(
-                    picture_key
-                        .as_deref()
-                        .and_then(crate::session::get_avatar_image),
-                ),
-        )
+        .pb(metrics.chat_row_gap())
+        .px(metrics.space_md())
+        .child(render_chat_item(
+            row.chat_row(),
+            is_selected,
+            entity,
+            layout,
+            media,
+            cx,
+        ))
         .when_some(chip, |el, chip| {
-            // The account, in the corner: the one fact this list adds over
-            // an account's own.
+            // The account, over the corner of the chat's avatar: the row's
+            // own avatar sits at its left padding, centred vertically.
             el.child(
                 div()
                     .absolute()
-                    .right(-metrics.space_xxs())
-                    .bottom(-metrics.space_xxs())
+                    .left(metrics.space_md() + metrics.chat_row_padding_x() + avatar - badge * 0.8)
+                    .top((layout.chat_item_height() + avatar) * 0.5 - badge * 0.8)
                     .rounded_full()
                     .border(metrics.space_xxs())
                     .border_color(ground)
                     .child(
-                        Avatar::new(chip.identity.clone(), &chip.short, badge_size)
+                        Avatar::new(chip.identity.clone(), &chip.short, badge)
                             .picture_source(chip.picture.clone()),
                     ),
             )
-        });
-
-    div()
-        .id(id)
-        .w_full()
-        .flex()
-        .items_center()
-        .gap(metrics.space_md())
-        .px(metrics.space_md())
-        .py(metrics.space_sm())
-        .rounded(metrics.radius_md())
-        .hover(move |style| style.bg(hover))
-        .cursor_pointer()
-        .on_click(move |_, window, cx| {
-            let jid = jid.clone();
-            entity.update(cx, |app, cx| app.open_inbox_chat(account, jid, window, cx));
         })
-        .child(picture)
-        .child(
-            parts::detail_stack()
-                .gap(metrics.space_xxs())
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(metrics.space_sm())
-                        .child(
-                            parts::one_line()
-                                .flex_1()
-                                .text_size(metrics.text_body())
-                                .text_color(cx.theme().foreground)
-                                .when(unread, |el| el.font_weight(gpui::FontWeight::SEMIBOLD))
-                                .child(chat.name.clone()),
-                        )
-                        .child(
-                            div()
-                                .flex_shrink_0()
-                                .text_size(metrics.text_small())
-                                .text_color(if unread {
-                                    cx.theme().primary
-                                } else {
-                                    parts::subtle(cx)
-                                })
-                                .child(time),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(metrics.space_sm())
-                        .child(
-                            parts::one_line()
-                                .flex_1()
-                                .text_size(metrics.text_small())
-                                .text_color(parts::subtle(cx))
-                                .child(preview),
-                        )
-                        .when(unread && chat.unread > 0, |el| {
-                            el.child(
-                                div()
-                                    .flex_shrink_0()
-                                    .min_w(badge_size)
-                                    .h(badge_size)
-                                    .px(metrics.space_xs())
-                                    .rounded_full()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .bg(cx.theme().primary)
-                                    .text_color(cx.theme().primary_foreground)
-                                    .text_size(metrics.text_small())
-                                    .child(chat.unread.to_string()),
-                            )
-                        }),
-                ),
-        )
 }

@@ -125,6 +125,9 @@ pub struct ChatRow {
     pub preview: Preview,
     pub pinned: bool,
     pub muted_until: Option<DateTime<Utc>>,
+    /// The account this row belongs to, in the unified inbox. `None` in an
+    /// account's own list, where every row is the showing account's.
+    pub account: Option<oxidezap_core::AccountId>,
 }
 
 impl ChatRow {
@@ -162,6 +165,7 @@ impl ChatRow {
             preview: preview_for(chat, typing, draft, is_own_number),
             pinned: chat.pinned_at.is_some(),
             muted_until: chat.muted_until,
+            account: None,
         }
     }
 
