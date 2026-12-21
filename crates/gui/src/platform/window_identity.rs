@@ -21,10 +21,11 @@ mod imp {
     }
 
     fn icon(_: &gpui::App) -> anyhow::Result<image::RgbaImage> {
-        Ok(image::load_from_memory(include_bytes!(
+        let chosen = crate::platform::app_icon::current().png();
+        let png = chosen.unwrap_or(include_bytes!(
             "../../../../packaging/linux/org.oxidezap.client.local.png"
-        ))?
-        .to_rgba8())
+        ));
+        Ok(image::load_from_memory(png)?.to_rgba8())
     }
 }
 

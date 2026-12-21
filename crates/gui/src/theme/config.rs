@@ -50,6 +50,8 @@ pub struct ThemeFile {
     pub font_size: Option<f32>,
     /// UI language tag. Missing or unsupported tags use English.
     pub language: Option<String>,
+    /// `original` or `green`: the picture that stands for the application.
+    pub app_icon: Option<String>,
 }
 
 /// A resolved, always-valid theme.
@@ -60,6 +62,7 @@ pub struct ThemeSettings {
     pub density: Density,
     pub font_size: f32,
     pub language: crate::i18n::Language,
+    pub app_icon: super::app_icon::AppIcon,
     /// What the file asked for that could not be honoured, in the order the
     /// keys appear. Empty means the file was fully applied — or absent.
     pub problems: Vec<String>,
@@ -74,6 +77,7 @@ impl Default for ThemeSettings {
             density: Density::default(),
             font_size: DEFAULT_FONT_SIZE,
             language: crate::i18n::Language::default(),
+            app_icon: super::app_icon::AppIcon::default(),
             problems: Vec::new(),
         }
     }
@@ -124,6 +128,17 @@ impl ThemeSettings {
             },
         };
 
+        let app_icon = match file.app_icon.as_deref() {
+            None => super::app_icon::AppIcon::default(),
+            Some(name) => {
+                name.parse()
+                    .unwrap_or_else(|err: super::app_icon::UnknownAppIconError| {
+                        problems.push(err.to_string());
+                        super::app_icon::AppIcon::default()
+                    })
+            }
+        };
+
         let font_size = match file.font_size {
             None => DEFAULT_FONT_SIZE,
             Some(size) if (MIN_FONT_SIZE..=MAX_FONT_SIZE).contains(&size) => size,
@@ -145,6 +160,7 @@ impl ThemeSettings {
                 .as_deref()
                 .map(crate::i18n::Language::parse)
                 .unwrap_or_default(),
+            app_icon,
             problems,
         }
     }
@@ -169,6 +185,7 @@ impl ThemeSettings {
             density: Some(self.density.id().to_string()),
             font_size: Some(self.font_size),
             language: Some(self.language.code().to_string()),
+            app_icon: Some(self.app_icon.id().to_string()),
         }
     }
 }
@@ -414,6 +431,7 @@ mod tests {
             density: Density::Compact,
             font_size: 18.0,
             language: crate::i18n::Language::Portuguese,
+            app_icon: super::super::app_icon::AppIcon::Green,
             problems: Vec::new(),
         };
         settings.palette.primary = Rgb(0xff00ff);
@@ -426,6 +444,7 @@ mod tests {
         assert_eq!(reloaded.palette, settings.palette);
         assert_eq!(reloaded.density, settings.density);
         assert_eq!(reloaded.font_size, settings.font_size);
+        assert_eq!(reloaded.app_icon, settings.app_icon);
         assert_eq!(reloaded.language, settings.language);
     }
 

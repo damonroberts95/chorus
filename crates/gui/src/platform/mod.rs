@@ -28,6 +28,7 @@
 
 pub(crate) mod account;
 mod activity;
+pub mod app_icon;
 pub mod background;
 mod capabilities;
 pub(crate) mod channel_preview;

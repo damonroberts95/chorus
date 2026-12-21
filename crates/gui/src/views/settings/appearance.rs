@@ -33,6 +33,7 @@ pub fn render(
         // Each control group gets the reading column. Translated descriptions
         // must wrap within it instead of sizing a neighbouring flex column.
         .child(render_density(settings, entity.clone(), metrics, cx))
+        .child(render_app_icon(settings, entity.clone(), metrics, cx))
         .child(render_font_size(settings, entity.clone(), metrics, cx))
         .child(render_theme_file(settings, entity, metrics, cx))
 }
@@ -268,6 +269,41 @@ fn render_density(
                     .cursor_pointer()
                     .on_click(move |_, window, cx| {
                         entity.update(cx, |app, cx| app.set_theme_density(density, window, cx));
+                    })
+            })),
+        metrics,
+    )
+}
+
+/// The picture that stands for the application in the Dock.
+fn render_app_icon(
+    settings: &SettingsState,
+    entity: Entity<WhatsAppApp>,
+    metrics: Metrics,
+    cx: &App,
+) -> impl IntoElement + use<> {
+    use crate::theme::app_icon::AppIcon;
+    let active = settings.draft.app_icon;
+
+    group(
+        label(crate::tr!(AppIconSetting), metrics, cx),
+        div()
+            .flex()
+            .flex_wrap()
+            .gap(metrics.space_md())
+            .children(AppIcon::ALL.into_iter().map(|icon| {
+                let entity = entity.clone();
+                Button::new(SharedString::from(format!("app-icon-{}", icon.id())))
+                    .label(icon.label())
+                    .outline()
+                    .selected(icon == active)
+                    .px(metrics.space_xl())
+                    .py(metrics.space_md())
+                    .rounded(metrics.radius_md())
+                    .text_size(metrics.text_small())
+                    .cursor_pointer()
+                    .on_click(move |_, window, cx| {
+                        entity.update(cx, |app, cx| app.set_app_icon(icon, window, cx));
                     })
             })),
         metrics,

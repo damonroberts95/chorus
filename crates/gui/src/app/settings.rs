@@ -99,6 +99,7 @@ impl SettingsState {
             || self.draft.density != self.original.density
             || self.draft.font_size != self.original.font_size
             || self.draft.language != self.original.language
+            || self.draft.app_icon != self.original.app_icon
     }
 
     /// Where the theme document is kept, for the pane that names it.
@@ -348,6 +349,18 @@ impl Settings {
     ) {
         if let Some(settings) = &mut self.open {
             settings.draft.density = density;
+        }
+        self.apply_draft(window, cx);
+    }
+
+    pub(super) fn set_app_icon(
+        &mut self,
+        icon: crate::theme::app_icon::AppIcon,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(settings) = &mut self.open {
+            settings.draft.app_icon = icon;
         }
         self.apply_draft(window, cx);
     }

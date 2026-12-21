@@ -314,6 +314,9 @@ catalog! {
     Groups => ("Groups", "Grupos");
     Compact => ("Compact", "Compacta");
     Comfortable => ("Comfortable", "Confortável");
+    AppIconSetting => ("App icon", "Ícone do aplicativo");
+    AppIconOriginal => ("Original", "Original");
+    AppIconGreen => ("Green", "Verde");
     Yesterday => ("Yesterday", "Ontem");
     Today => ("TODAY", "HOJE");
     YesterdayText => ("YESTERDAY", "ONTEM");

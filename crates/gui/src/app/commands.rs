@@ -426,6 +426,16 @@ impl WhatsAppApp {
             .update(cx, |settings, cx| settings.set_density(density, window, cx));
     }
 
+    pub fn set_app_icon(
+        &mut self,
+        icon: crate::theme::app_icon::AppIcon,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.settings
+            .update(cx, |settings, cx| settings.set_app_icon(icon, window, cx));
+    }
+
     /// Nudge the base font, which scales the whole interface.
     pub fn step_font_size(&mut self, delta: f32, window: &mut Window, cx: &mut Context<Self>) {
         self.settings.update(cx, |settings, cx| {

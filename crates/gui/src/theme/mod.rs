@@ -21,6 +21,7 @@
 //! preset; see [`config`]. Loading cannot fail, so a hand-edited file can
 //! never leave the window unreadable.
 
+pub mod app_icon;
 mod apply;
 pub mod config;
 pub mod metrics;
@@ -44,6 +45,7 @@ pub struct ProductTheme {
     /// a preference to write back.
     base_font_size: f32,
     language: crate::i18n::Language,
+    app_icon: app_icon::AppIcon,
     /// What the window's size did to that base. Kept so a theme reload — a
     /// palette edit, a font-size step — does not silently restore a design
     /// scale the screen has no room for.
@@ -77,6 +79,7 @@ impl ProductTheme {
             metrics,
             base_font_size: settings.font_size,
             language: settings.language,
+            app_icon: settings.app_icon,
             fit,
             palette: settings.palette,
             preset: settings.preset,
@@ -95,6 +98,7 @@ impl ProductTheme {
             density: self.metrics.density(),
             font_size: self.base_font_size,
             language: self.language,
+            app_icon: self.app_icon,
             problems: self.problems.clone(),
         }
     }
@@ -209,6 +213,7 @@ fn install_resolved(
         crate::i18n::Language::English => "en",
         crate::i18n::Language::Portuguese => "pt-BR",
     });
+    crate::platform::app_icon::apply(settings.app_icon);
     let metrics = Metrics::new(settings.font_size * fit, settings.density);
     apply::apply(&settings, metrics.rem_size(), cx);
     cx.set_global(ProductTheme::from_settings(
