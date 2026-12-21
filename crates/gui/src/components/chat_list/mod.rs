@@ -25,7 +25,7 @@ use crate::components::{EmptyState, render_chat_item};
 use crate::responsive::ResponsiveLayout;
 use crate::theme::Metrics;
 
-use filters::render_filters;
+pub(crate) use filters::render_filters;
 
 const CHAT_LIST_CONTEXT: &str = "ChatList";
 
@@ -207,7 +207,7 @@ fn render_title_bar(
         )
 }
 
-fn render_search(
+pub(crate) fn render_search(
     input: Entity<InputState>,
     metrics: Metrics,
     cx: &App,

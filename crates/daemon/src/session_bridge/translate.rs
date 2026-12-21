@@ -401,6 +401,7 @@ impl Bridge {
                 next: _,
             } => {
                 let mut changes: Vec<Change> = Vec::with_capacity(chats.len() + 1);
+                self.hub.note_chats(&chats);
 
                 // A complete load is the store's whole truth, so a chat
                 // missing from it was archived or deleted elsewhere. Upserting

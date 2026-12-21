@@ -298,6 +298,12 @@ pub struct AccountInbox {
     /// Newest activity first, at most the limit asked for. Pinned order is
     /// the account's own business and is not applied here.
     pub chats: Vec<ChatSummary>,
+    /// Each listed chat's picture, by media-cache key, where one is known.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub pictures: std::collections::BTreeMap<String, String>,
+    /// Which listed chats are archived.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub archived: Vec<String>,
 }
 
 /// Current set of local accounts. Intermediate lifecycle states may be

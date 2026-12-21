@@ -298,6 +298,7 @@ fn remove(hub: &Arc<StateHub>, recorder: &AvatarRecorder, jid: &str) {
 }
 
 fn publish_ready(hub: &StateHub, jid: String, key: String) {
+    hub.note_picture(&jid, &key);
     let event = oxidezap_core::UiEvent::AvatarReady { jid, key };
     match serde_json::to_string(&DaemonMessage::Session {
         event: Box::new(event),

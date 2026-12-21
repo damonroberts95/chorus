@@ -333,9 +333,14 @@ pub fn render_connected_view(
         .bg(cx.theme().sidebar)
         .when(layout.show_sidebar(), |el| match status_list {
             _ if app.inbox_open() => el.child(crate::components::render_inbox(
-                app.inbox_rows().to_vec(),
-                app.inbox_loaded(),
-                app.account_chips(),
+                crate::components::InboxProps {
+                    rows: app.inbox_rows(cx),
+                    loaded: app.inbox_loaded(),
+                    accounts: app.account_chips(),
+                    search_input: app.chat_search_input(cx).cloned(),
+                    filter: app.chat_filter(),
+                    unread: app.inbox_unread(),
+                },
                 entity.clone(),
                 layout,
                 cx,

@@ -36,6 +36,13 @@ use fanout::{Claim, Fanout};
 use store::Published;
 
 /// What the daemon knows, and everyone it tells.
+/// See [`StateHub::chat_extras`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ChatExtras {
+    pub picture: Option<String>,
+    pub archived: bool,
+}
+
 pub struct StateHub {
     account_id: AccountId,
     /// A process-unique identity, stable for this hub's whole life.
@@ -55,6 +62,11 @@ pub struct StateHub {
     /// registry can republish the account list with its name. Set once, by
     /// [`crate::account::AccountRegistry::insert`].
     identity_changed: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>>,
+    /// What a chat summary does not carry but the unified inbox draws: each
+    /// chat's picture key and whether it is archived. Learned from the loads
+    /// and pictures that pass through, so an account with no window still
+    /// answers for them.
+    chat_extras: std::sync::Mutex<std::collections::HashMap<String, ChatExtras>>,
 }
 
 /// One attached client that owns a window, counted while it is connected.
@@ -80,6 +92,7 @@ impl StateHub {
             state: StateStore::new(),
             out: Fanout::new(),
             identity_changed: std::sync::OnceLock::new(),
+            chat_extras: std::sync::Mutex::new(std::collections::HashMap::new()),
         })
     }
 
@@ -206,6 +219,38 @@ impl StateHub {
     }
 
     /// Who this account is linked as, if it knows yet.
+    /// Remember what these loaded chats say about their pictures and archive
+    /// state.
+    pub fn note_chats(&self, chats: &[oxidezap_core::Chat]) {
+        let mut extras = self.chat_extras.lock().unwrap_or_else(|p| p.into_inner());
+        for chat in chats {
+            let entry = extras.entry(chat.jid.clone()).or_default();
+            entry.archived = chat.archived;
+            if chat.avatar_cache_key.is_some() {
+                entry.picture = chat.avatar_cache_key.clone();
+            }
+        }
+    }
+
+    /// Remember a chat's picture as it is announced; an empty key is a
+    /// picture that was removed.
+    pub fn note_picture(&self, jid: &str, key: &str) {
+        self.chat_extras
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .entry(jid.to_owned())
+            .or_default()
+            .picture = (!key.is_empty()).then(|| key.to_owned());
+    }
+
+    /// What is known of these chats beyond their summaries.
+    pub fn chat_extras(&self, jids: &[&str]) -> Vec<(String, ChatExtras)> {
+        let extras = self.chat_extras.lock().unwrap_or_else(|p| p.into_inner());
+        jids.iter()
+            .filter_map(|jid| extras.get(*jid).map(|e| ((*jid).to_owned(), e.clone())))
+            .collect()
+    }
+
     pub fn account_identity(&self) -> Option<oxidezap_ipc::AccountIdentity> {
         self.state.account()
     }

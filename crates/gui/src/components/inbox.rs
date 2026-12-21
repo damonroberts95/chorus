@@ -10,14 +10,29 @@ use crate::app::{AccountChip, InboxRow, WhatsAppApp};
 use crate::components::{Avatar, parts};
 use crate::responsive::ResponsiveLayout;
 
+pub struct InboxProps {
+    pub rows: Vec<InboxRow>,
+    pub loaded: bool,
+    pub accounts: Vec<AccountChip>,
+    pub search_input: Option<Entity<gpui_component::input::InputState>>,
+    pub filter: crate::app::ChatFilter,
+    pub unread: usize,
+}
+
 pub fn render_inbox(
-    rows: Vec<InboxRow>,
-    loaded: bool,
-    accounts: Vec<AccountChip>,
+    props: InboxProps,
     entity: Entity<WhatsAppApp>,
     layout: ResponsiveLayout,
     cx: &App,
 ) -> impl IntoElement + use<> {
+    let InboxProps {
+        rows,
+        loaded,
+        accounts,
+        search_input,
+        filter,
+        unread,
+    } = props;
     let metrics = *layout.metrics();
     let chips: HashMap<_, _> = accounts.into_iter().map(|chip| (chip.id, chip)).collect();
     let now_ms = wacore::time::now_millis();
@@ -71,6 +86,17 @@ pub fn render_inbox(
         .flex()
         .flex_col()
         .child(title)
+        .children(
+            search_input
+                .map(|input| crate::components::chat_list::render_search(input, metrics, cx)),
+        )
+        .child(crate::components::chat_list::render_filters(
+            filter,
+            unread,
+            entity.clone(),
+            metrics,
+            cx,
+        ))
         .child(body)
 }
 
@@ -85,6 +111,7 @@ fn render_row(
     let metrics = *layout.metrics();
     let account = row.account;
     let chat = row.chat;
+    let picture_key = row.picture;
     let jid = chat.jid.clone();
     let id = SharedString::from(format!("inbox-{}-{}", account.get(), jid));
     let unread = chat.has_unread() && !chat.is_muted(now_ms);
@@ -110,7 +137,12 @@ fn render_row(
         .child(
             Avatar::new(jid.clone(), &chat.name, layout.avatar_size())
                 .group(is_group)
-                .on(ground),
+                .on(ground)
+                .picture_source(
+                    picture_key
+                        .as_deref()
+                        .and_then(crate::session::get_avatar_image),
+                ),
         )
         .when_some(chip, |el, chip| {
             // The account, in the corner: the one fact this list adds over

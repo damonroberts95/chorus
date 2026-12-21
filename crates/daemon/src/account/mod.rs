@@ -488,7 +488,8 @@ impl AccountRegistry {
         self.overview.borrow().clone()
     }
 
-    /// Every account's most recent chats, newest first, `limit` each.
+    /// Every account's most recent chats, newest first, `limit` each, with
+    /// their pictures and archive state.
     ///
     /// Read from each hub's own snapshot, so an account nobody has a window
     /// on answers from the same state a window attaching to it would see.
@@ -509,9 +510,22 @@ impl AccountRegistry {
                     std::cmp::Reverse(chat.last_message.as_ref().map_or(0, |m| m.timestamp_ms))
                 });
                 chats.truncate(limit);
+                let jids: Vec<&str> = chats.iter().map(|chat| chat.jid.as_str()).collect();
+                let mut pictures = std::collections::BTreeMap::new();
+                let mut archived = Vec::new();
+                for (jid, extras) in runtime.hub().chat_extras(&jids) {
+                    if extras.archived {
+                        archived.push(jid.clone());
+                    }
+                    if let Some(key) = extras.picture {
+                        pictures.insert(jid, key);
+                    }
+                }
                 oxidezap_ipc::AccountInbox {
                     account: runtime.id(),
                     chats,
+                    pictures,
+                    archived,
                 }
             })
             .collect()

@@ -118,8 +118,8 @@ fn render_account_switcher(
             .rounded(metrics.radius_md())
             .tooltip(crate::tr!(AllAccounts))
             .cursor_pointer()
-            .on_click(move |_, _, cx| {
-                inbox.update(cx, |app, cx| app.toggle_inbox(cx));
+            .on_click(move |_, window, cx| {
+                inbox.update(cx, |app, cx| app.toggle_inbox(window, cx));
             })
             .child(
                 Icon::from(crate::components::ProductIcon::Users)

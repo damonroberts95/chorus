@@ -3,18 +3,19 @@
 //! The window holds one account's session at a time, so the other accounts'
 //! chats come from the daemon's control plane, which can see every account's
 //! state. Refreshed while the inbox is open and never otherwise — it is a
-//! view, not a second copy of each account. Opening a row from another
-//! account switches to it and opens the chat once that account's list has
-//! loaded.
+//! view, not a second copy of each account. The account list's search field
+//! and filter chips apply here too, and mean the same thing. Opening a row
+//! from another account switches to it and opens the chat once that
+//! account's list has loaded.
 
-use gpui::{Context, Task, WeakEntity, Window};
+use gpui::{App, AppContext as _, Context, Task, WeakEntity, Window};
 use oxidezap_core::AccountId;
 
-use super::{ChatOpen, WhatsAppApp};
+use super::{ChatFilter, ChatOpen, WhatsAppApp};
 
 /// Chats asked for per account. The merged list shows the newest of all of
 /// them, so a quiet account cannot crowd out a busy one's recent activity.
-const PER_ACCOUNT: u32 = 30;
+const PER_ACCOUNT: u32 = 50;
 /// How often an open inbox asks again.
 const REFRESH: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -22,6 +23,9 @@ const REFRESH: std::time::Duration = std::time::Duration::from_secs(5);
 pub struct InboxRow {
     pub account: AccountId,
     pub chat: oxidezap_ipc::ChatSummary,
+    /// The chat's picture, by media-cache key, where the daemon knows one.
+    pub picture: Option<String>,
+    pub archived: bool,
 }
 
 impl InboxRow {
@@ -30,6 +34,28 @@ impl InboxRow {
             .last_message
             .as_ref()
             .map_or(0, |m| m.timestamp_ms)
+    }
+
+    pub fn is_group(&self) -> bool {
+        self.chat.jid.ends_with("@g.us")
+    }
+
+    /// The account list's filter, read off the summary: the same chips mean
+    /// the same thing in both lists.
+    pub fn passes(&self, filter: ChatFilter) -> bool {
+        match filter {
+            ChatFilter::All => !self.archived,
+            ChatFilter::Unread => !self.archived && self.chat.has_unread(),
+            ChatFilter::Groups => !self.archived && self.is_group(),
+            ChatFilter::Archived => self.archived,
+        }
+    }
+
+    /// The account list's search: a lowercase query in the name or address.
+    pub fn matches(&self, query: &str) -> bool {
+        query.is_empty()
+            || self.chat.name.to_lowercase().contains(query)
+            || self.chat.jid.to_lowercase().contains(query)
     }
 }
 
@@ -48,10 +74,14 @@ pub(crate) fn merge(accounts: Vec<oxidezap_ipc::AccountInbox>) -> Vec<InboxRow> 
         .into_iter()
         .flat_map(|inbox| {
             let account = inbox.account;
-            inbox
-                .chats
-                .into_iter()
-                .map(move |chat| InboxRow { account, chat })
+            let mut pictures = inbox.pictures;
+            let archived: std::collections::HashSet<String> = inbox.archived.into_iter().collect();
+            inbox.chats.into_iter().map(move |chat| InboxRow {
+                account,
+                picture: pictures.remove(&chat.jid),
+                archived: archived.contains(&chat.jid),
+                chat,
+            })
         })
         .collect();
     rows.sort_by(|a, b| {
@@ -68,22 +98,45 @@ impl WhatsAppApp {
         self.inbox.is_some()
     }
 
-    pub fn inbox_rows(&self) -> &[InboxRow] {
-        self.inbox
-            .as_ref()
-            .map_or(&[], |inbox| inbox.rows.as_slice())
-    }
-
     pub fn inbox_loaded(&self) -> bool {
         self.inbox.as_ref().is_some_and(|inbox| inbox.loaded)
     }
 
+    /// The rows the inbox shows: the account list's filter and search
+    /// applied to every account's chats.
+    pub fn inbox_rows(&self, cx: &App) -> Vec<InboxRow> {
+        let Some(inbox) = self.inbox.as_ref() else {
+            return Vec::new();
+        };
+        let query = self.search.read(cx).list_query().trim().to_lowercase();
+        inbox
+            .rows
+            .iter()
+            .filter(|row| row.passes(self.chat_filter) && row.matches(&query))
+            .cloned()
+            .collect()
+    }
+
+    /// Unread chats across every account, for the Unread chip's count.
+    pub fn inbox_unread(&self) -> usize {
+        self.inbox.as_ref().map_or(0, |inbox| {
+            inbox
+                .rows
+                .iter()
+                .filter(|row| row.passes(ChatFilter::Unread))
+                .count()
+        })
+    }
+
     /// Show or hide the inbox in place of the chat list.
-    pub fn toggle_inbox(&mut self, cx: &mut Context<Self>) {
+    pub fn toggle_inbox(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.inbox.take().is_some() {
             cx.notify();
             return;
         }
+        // The same search field as the account list, so a query typed in one
+        // carries to the other.
+        self.ensure_chat_search_input(window, cx);
         let refresh = cx.spawn(async move |app: WeakEntity<Self>, cx| {
             loop {
                 if app.update(cx, |app, cx| app.refresh_inbox(cx)).is_err() {
@@ -110,10 +163,25 @@ impl WhatsAppApp {
                 return;
             };
             let rows = merge(accounts);
+            // Pictures come from the shared media cache, read and decoded off
+            // the main thread; every account's are there under their own key.
+            let keys: Vec<String> = rows
+                .iter()
+                .filter_map(|row| row.picture.clone())
+                .filter(|key| crate::session::get_avatar_image(key).is_none())
+                .collect();
+            if !keys.is_empty() {
+                cx.background_spawn(async move {
+                    if let Some(cache) = crate::session::Session::retained_media_cache() {
+                        for key in &keys {
+                            let _ = cache.image_source(key);
+                        }
+                    }
+                })
+                .await;
+            }
             let _ = app.update(cx, |app, cx| {
-                if let Some(inbox) = app.inbox.as_mut()
-                    && (!inbox.loaded || inbox.rows != rows)
-                {
+                if let Some(inbox) = app.inbox.as_mut() {
                     inbox.rows = rows;
                     inbox.loaded = true;
                     cx.notify();
@@ -125,7 +193,7 @@ impl WhatsAppApp {
 
     /// Open a chat from the inbox, switching account first when it belongs
     /// to another one. The inbox closes: the conversation is what was asked
-    /// for, and the account's own list is the one that can page and search.
+    /// for, and the account's own list is the one that can page.
     pub fn open_inbox_chat(
         &mut self,
         account: AccountId,
@@ -170,6 +238,7 @@ impl WhatsAppApp {
 #[cfg(test)]
 mod tests {
     use super::merge;
+    use crate::app::ChatFilter;
     use oxidezap_core::AccountId;
     use oxidezap_ipc::{AccountInbox, ChatSummary, MessagePreview};
 
@@ -192,17 +261,21 @@ mod tests {
     }
 
     #[test]
-    fn accounts_are_interleaved_by_recency() {
+    fn accounts_are_interleaved_by_recency_and_keep_their_extras() {
         let one = AccountId::new(1).unwrap();
         let two = AccountId::new(2).unwrap();
         let rows = merge(vec![
             AccountInbox {
                 account: one,
                 chats: vec![chat("a@example.invalid", 30), chat("b@example.invalid", 10)],
+                pictures: [("a@example.invalid".to_owned(), "a-key".to_owned())].into(),
+                archived: vec!["b@example.invalid".to_owned()],
             },
             AccountInbox {
                 account: two,
                 chats: vec![chat("c@example.invalid", 20)],
+                pictures: Default::default(),
+                archived: Vec::new(),
             },
         ]);
         let order: Vec<_> = rows
@@ -217,5 +290,11 @@ mod tests {
                 (1, "b@example.invalid")
             ]
         );
+        assert_eq!(rows[0].picture.as_deref(), Some("a-key"));
+        assert!(rows[2].archived);
+        assert!(!rows[2].passes(ChatFilter::All));
+        assert!(rows[2].passes(ChatFilter::Archived));
+        assert!(rows[0].matches("a@example"));
+        assert!(!rows[0].matches("zzz"));
     }
 }
