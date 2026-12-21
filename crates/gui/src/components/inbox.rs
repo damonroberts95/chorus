@@ -4,6 +4,8 @@
 use gpui::prelude::*;
 use gpui::{App, Entity, IntoElement, ParentElement, SharedString, Styled, div};
 use gpui_component::ActiveTheme;
+use gpui_component::Sizable as _;
+use gpui_component::button::ButtonVariants as _;
 use std::collections::HashMap;
 
 use crate::app::{AccountChip, InboxRow, WhatsAppApp};
@@ -42,12 +44,29 @@ pub fn render_inbox(
         .h(metrics.sidebar_header_height())
         .flex()
         .items_center()
+        .justify_between()
         .pl(metrics.space_xl())
         .pr(metrics.space_lg())
-        .text_size(metrics.text_title())
-        .font_weight(gpui::FontWeight::SEMIBOLD)
-        .text_color(cx.theme().foreground)
-        .child(crate::tr!(AllAccounts));
+        .child(
+            div()
+                .text_size(metrics.text_title())
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .text_color(cx.theme().foreground)
+                .child(crate::tr!(AllAccounts)),
+        )
+        .child({
+            // The same Settings the account list's title bar opens.
+            let settings = entity.clone();
+            gpui_component::button::Button::new("inbox-open-settings")
+                .icon(gpui_component::IconName::Settings)
+                .ghost()
+                .small()
+                .tooltip(crate::tr!(Settings))
+                .cursor_pointer()
+                .on_click(move |_, window, cx| {
+                    settings.update(cx, |app, cx| app.open_settings(window, cx));
+                })
+        });
 
     let body = if rows.is_empty() {
         div()
