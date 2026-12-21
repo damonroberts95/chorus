@@ -197,6 +197,10 @@ catalog! {
     NoCommunitiesYet => ("No communities yet", "Ainda não há comunidades");
     NoChatsYet => ("No chats yet", "Ainda não há conversas");
     PreviewLinesSetting => ("Message preview lines", "Linhas de prévia da mensagem");
+    FormatBoldTip => ("Bold (⌘B / Ctrl+B)", "Negrito (⌘B / Ctrl+B)");
+    FormatItalicTip => ("Italic (⌘I / Ctrl+I)", "Itálico (⌘I / Ctrl+I)");
+    FormatStrikethroughTip => ("Strikethrough (⌘⇧X / Ctrl+Shift+X)", "Tachado (⌘⇧X / Ctrl+Shift+X)");
+    FormatMonospaceTip => ("Monospace (⌘⇧M / Ctrl+Shift+M)", "Monoespaçado (⌘⇧M / Ctrl+Shift+M)");
     AllAccounts => ("All accounts", "Todas as contas");
     LoadingAllAccounts => ("Loading every account's chats…", "Carregando as conversas de todas as contas…");
     ConversationsAppearHereOnceYourPhoneFinishesSyncing => ("Conversations appear here once your phone finishes syncing.", "As conversas aparecerão aqui quando o celular terminar de sincronizar.");

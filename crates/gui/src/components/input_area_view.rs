@@ -20,8 +20,11 @@ use crate::components::{ProductIcon, parts};
 use crate::platform::picker::AttachmentCategory;
 use crate::theme::{ActiveProductTheme as _, Metrics};
 
+#[path = "composer_format.rs"]
+mod composer_format;
 #[path = "composer_picker.rs"]
 mod composer_picker;
+use composer_format::{FormatBold, FormatItalic, FormatMonospace, FormatStrikethrough, TextFormat};
 pub(crate) use composer_picker::{PickerItem, PickerRequest, PickerTab};
 
 /// Events emitted by the input area to communicate with the parent app.
@@ -176,6 +179,24 @@ impl InputAreaView {
             },
             Some("MessageComposer > Input"),
         )]);
+        // The shortcuts every desktop editor uses for these, so nobody has to
+        // learn WhatsApp's markers to format. `load`, because only it reads
+        // `secondary` as Command on macOS and Control elsewhere.
+        let composer = std::rc::Rc::new(
+            gpui::KeyBindingContextPredicate::parse("MessageComposer")
+                .expect("valid composer context"),
+        );
+        let format = |keys: &str, action: Box<dyn gpui::Action>, cx: &App| {
+            gpui::KeyBinding::load(keys, action, Some(composer.clone()), false, None, cx)
+                .expect("valid formatting shortcut")
+        };
+        let bindings = [
+            format("secondary-b", Box::new(FormatBold), cx),
+            format("secondary-i", Box::new(FormatItalic), cx),
+            format("secondary-shift-x", Box::new(FormatStrikethrough), cx),
+            format("secondary-shift-m", Box::new(FormatMonospace), cx),
+        ];
+        cx.bind_keys(bindings);
     }
 
     /// Create a new input area view
@@ -365,6 +386,63 @@ impl InputAreaView {
         cx.emit(InputAreaEvent::SendMessage(text));
     }
 
+    /// Wrap the selection in a WhatsApp format marker, or take it off.
+    fn apply_format(&mut self, format: TextFormat, window: &mut Window, cx: &mut Context<Self>) {
+        if self.edit_pending || self.is_recording {
+            return;
+        }
+        self.input.update(cx, |state, cx| {
+            let text = state.text().to_string();
+            let edit = composer_format::toggle(&text, state.selected_range(), format.marker());
+            state.set_selected_range(edit.replace.clone(), cx);
+            state.replace(edit.with, window, cx);
+            state.set_selected_range(edit.select, cx);
+            state.focus(window, cx);
+        });
+        self.on_keystroke(cx);
+        cx.notify();
+    }
+
+    /// The formatting buttons above the field.
+    fn render_format_bar(
+        &self,
+        metrics: Metrics,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let entity = cx.entity().clone();
+        let disabled = self.edit_pending;
+        div()
+            .flex()
+            .items_center()
+            .gap(metrics.space_xxs())
+            .pb(metrics.space_xs())
+            .children(TextFormat::ALL.into_iter().map(|format| {
+                let entity = entity.clone();
+                let label = div()
+                    .text_size(metrics.text_small())
+                    .text_color(cx.theme().muted_foreground)
+                    .map(|el| match format {
+                        TextFormat::Bold => el.font_weight(gpui::FontWeight::BOLD),
+                        TextFormat::Italic => el.italic(),
+                        TextFormat::Strikethrough => el.line_through(),
+                        TextFormat::Monospace => {
+                            el.font_family(cx.theme().mono_font_family.clone())
+                        }
+                    })
+                    .child(format.glyph());
+                Button::new(format.id())
+                    .ghost()
+                    .xsmall()
+                    .disabled(disabled)
+                    .tooltip(format.tooltip())
+                    .cursor_pointer()
+                    .child(label)
+                    .on_click(move |_, window, cx| {
+                        entity.update(cx, |view, cx| view.apply_format(format, window, cx));
+                    })
+            }))
+    }
+
     fn insert_emoji(&mut self, emoji: &'static str, window: &mut Window, cx: &mut Context<Self>) {
         if self.edit_pending || self.is_recording {
             return;
@@ -523,6 +601,7 @@ impl Render for InputAreaView {
                     .filter(|_| !self.editing)
                     .map(|reply| render_reply_bar(reply, entity.clone(), metrics, cx)),
             )
+            .children((!is_recording).then(|| self.render_format_bar(metrics, cx)))
             .child(if is_recording {
                 self.render_recording(control, metrics, cx)
                     .into_any_element()
@@ -557,6 +636,18 @@ impl InputAreaView {
 
         div()
             .key_context("MessageComposer")
+            .on_action(cx.listener(|view, _: &FormatBold, window, cx| {
+                view.apply_format(TextFormat::Bold, window, cx)
+            }))
+            .on_action(cx.listener(|view, _: &FormatItalic, window, cx| {
+                view.apply_format(TextFormat::Italic, window, cx)
+            }))
+            .on_action(cx.listener(|view, _: &FormatStrikethrough, window, cx| {
+                view.apply_format(TextFormat::Strikethrough, window, cx)
+            }))
+            .on_action(cx.listener(|view, _: &FormatMonospace, window, cx| {
+                view.apply_format(TextFormat::Monospace, window, cx)
+            }))
             .on_action(|action: &Enter, _, cx| {
                 if !action.shift {
                     // The textarea propagates submission. Consume it here so
