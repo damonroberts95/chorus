@@ -5,6 +5,10 @@
 //! One list of destinations, drawn along whichever axis there is room for: a
 //! strip down the side of a window, a bar across the foot of a phone. The
 //! axis follows the responsive layout.
+//!
+//! On a desktop strip the daemon's accounts sit at the foot, one chip each,
+//! with the way to add another below them: which account the window shows
+//! is a choice made as often as which list it shows.
 
 use gpui::prelude::*;
 use gpui::{App, Entity, IntoElement, ParentElement, Styled, div};
@@ -12,7 +16,7 @@ use gpui_component::ActiveTheme as _;
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::{Icon, Selectable as _};
 
-use crate::app::{Destination, WhatsAppApp};
+use crate::app::{AccountChip, Destination, WhatsAppApp};
 use crate::components::parts;
 use crate::responsive::ResponsiveLayout;
 use crate::theme::Metrics;
@@ -20,6 +24,7 @@ use crate::theme::Metrics;
 pub fn render_nav_rail(
     current: Destination,
     unread: [usize; 4],
+    accounts: Vec<AccountChip>,
     entity: Entity<WhatsAppApp>,
     layout: ResponsiveLayout,
     cx: &App,
@@ -65,6 +70,10 @@ pub fn render_nav_rail(
             .border_r_1()
     };
 
+    // A phone's bar has no foot to hold them, and Settings lists them there.
+    let switcher = (!is_mobile && !accounts.is_empty())
+        .then(|| render_account_switcher(accounts, target, entity.clone(), metrics, cx));
+
     base.children(
         Destination::ALL
             .into_iter()
@@ -81,6 +90,90 @@ pub fn render_nav_rail(
                 )
             }),
     )
+    .children(switcher)
+}
+
+/// The accounts, pushed to the foot of the strip, and the way to add one.
+fn render_account_switcher(
+    accounts: Vec<AccountChip>,
+    target: gpui::Pixels,
+    entity: Entity<WhatsAppApp>,
+    metrics: Metrics,
+    cx: &App,
+) -> impl IntoElement + use<> {
+    let add = entity.clone();
+    div()
+        .id("account-switcher")
+        .debug_selector(|| "account-switcher".into())
+        .flex_1()
+        .w_full()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_end()
+        .gap(metrics.space_sm())
+        .pb(metrics.space_lg())
+        .children(accounts.into_iter().enumerate().map(|(index, chip)| {
+            let entity = entity.clone();
+            let account = chip.id;
+            let id = gpui::SharedString::from(format!("account-chip-{}", account.get()));
+            let tooltip = if index < 9 {
+                gpui::SharedString::from(format!("{} ({})", chip.title, index + 1))
+            } else {
+                chip.title.clone()
+            };
+            Button::new(id.clone())
+                .ghost()
+                .selected(chip.active)
+                .toggled(chip.active)
+                .accessibility_id(id.clone())
+                .accessibility_label(chip.title.clone())
+                .debug_selector(move || id.to_string())
+                .size(target)
+                .rounded_full()
+                .border_2()
+                .border_color(if chip.active {
+                    cx.theme().primary
+                } else {
+                    cx.theme().border
+                })
+                .when(chip.active, |el| el.bg(cx.theme().list_active))
+                .tooltip(tooltip)
+                .cursor_pointer()
+                .on_click(move |_, window, cx| {
+                    entity.update(cx, |app, cx| {
+                        app.request_account_switch(account, window, cx)
+                    });
+                })
+                .child(
+                    div()
+                        .text_size(metrics.text_small())
+                        .text_color(if chip.active {
+                            cx.theme().foreground
+                        } else {
+                            parts::subtle(cx)
+                        })
+                        .child(chip.short),
+                )
+        }))
+        .child(
+            Button::new("account-add")
+                .ghost()
+                .accessibility_label(crate::tr!(AddAccount))
+                .debug_selector(|| "account-add".into())
+                .size(target)
+                .rounded(metrics.radius_md())
+                .tooltip(crate::tr!(AddAccount))
+                .cursor_pointer()
+                .on_click(move |_, _, cx| {
+                    add.update(cx, |app, cx| app.add_account(cx));
+                })
+                .child(
+                    Icon::from(crate::components::ProductIcon::UserPlus)
+                        .size(metrics.icon())
+                        .text_color(parts::subtle(cx)),
+                ),
+        )
 }
 
 /// One destination. It selects where the window is, the way a chat row selects

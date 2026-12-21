@@ -6,6 +6,7 @@
 //! - `messages`: Message list caching and height calculation
 //! - `calls`: Call state management (incoming/outgoing)
 
+mod account_switcher;
 mod attaching;
 mod body;
 mod call_devices;
@@ -37,6 +38,7 @@ mod status;
 mod timeline_ctl;
 mod viewer;
 
+pub use account_switcher::AccountChip;
 pub use calls::CallCard;
 #[cfg(all(test, unix))]
 pub(crate) use calls_ctl::exercise_call_frame_adoption;
@@ -358,6 +360,29 @@ actions!(
         ViewerNext,
     ]
 );
+actions!(
+    accounts,
+    [
+        /// Show the first account in the switcher.
+        SwitchAccount1,
+        /// Show the second account in the switcher.
+        SwitchAccount2,
+        /// Show the third account in the switcher.
+        SwitchAccount3,
+        /// Show the fourth account in the switcher.
+        SwitchAccount4,
+        /// Show the fifth account in the switcher.
+        SwitchAccount5,
+        /// Show the sixth account in the switcher.
+        SwitchAccount6,
+        /// Show the seventh account in the switcher.
+        SwitchAccount7,
+        /// Show the eighth account in the switcher.
+        SwitchAccount8,
+        /// Show the ninth account in the switcher.
+        SwitchAccount9,
+    ]
+);
 
 /// Reply to one message, named by its id.
 ///
@@ -666,6 +691,15 @@ pub fn init_app_bindings(cx: &mut gpui::App) {
             None,
         ),
         window_binding("secondary-,", OpenSettings, cx),
+        window_binding("secondary-1", SwitchAccount1, cx),
+        window_binding("secondary-2", SwitchAccount2, cx),
+        window_binding("secondary-3", SwitchAccount3, cx),
+        window_binding("secondary-4", SwitchAccount4, cx),
+        window_binding("secondary-5", SwitchAccount5, cx),
+        window_binding("secondary-6", SwitchAccount6, cx),
+        window_binding("secondary-7", SwitchAccount7, cx),
+        window_binding("secondary-8", SwitchAccount8, cx),
+        window_binding("secondary-9", SwitchAccount9, cx),
         // Scoped to the call so Enter and Escape keep their composer meaning
         // while nothing is ringing.
         KeyBinding::new("enter", AcceptCall, Some(CALL_CONTEXT)),
@@ -751,6 +785,12 @@ pub struct WhatsAppApp {
     /// Process-wide rather than account-scoped, so an account switch keeps
     /// it: the control connection that feeds it survives the switch too.
     accounts: Vec<oxidezap_ipc::AccountOverview>,
+    /// Names learned while each account was shown; see
+    /// [`WhatsAppApp::account_label`].
+    account_names: HashMap<oxidezap_core::AccountId, String>,
+    /// A switch or a removal waiting on the person's answer.
+    account_confirmation: Option<account_switcher::AccountConfirmation>,
+    account_confirm_focus: FocusHandle,
     /// Bumped on account departure; async file drops and web pastes capture
     /// it before reading so an old account cannot offer files in a new one.
     incoming_file_epoch: u64,
@@ -1391,6 +1431,7 @@ impl WhatsAppApp {
                                 clear_window_message_selection(window, cx);
                             });
                         }
+                        app.learn_account_name(account.as_ref());
                         app.account_name = account.as_ref().and_then(|a| a.name.clone());
                         app.account_jid = jid;
                         app.account_lid = lid;
@@ -1583,6 +1624,9 @@ impl WhatsAppApp {
             reconnect_task: None,
             control: None,
             accounts: Vec::new(),
+            account_names: HashMap::new(),
+            account_confirmation: None,
+            account_confirm_focus: cx.focus_handle(),
             control_event_task: None,
             recorder: cx.new(|_| recording::Recorder::new()),
             audio_player: AudioPlayer::new(),
@@ -4602,6 +4646,33 @@ impl Render for WhatsAppApp {
             .on_action(cx.listener(|app, _: &OpenSettings, window, cx| {
                 app.open_settings(window, cx);
             }))
+            .on_action(cx.listener(|app, _: &SwitchAccount1, window, cx| {
+                app.switch_to_account_at(0, window, cx);
+            }))
+            .on_action(cx.listener(|app, _: &SwitchAccount2, window, cx| {
+                app.switch_to_account_at(1, window, cx);
+            }))
+            .on_action(cx.listener(|app, _: &SwitchAccount3, window, cx| {
+                app.switch_to_account_at(2, window, cx);
+            }))
+            .on_action(cx.listener(|app, _: &SwitchAccount4, window, cx| {
+                app.switch_to_account_at(3, window, cx);
+            }))
+            .on_action(cx.listener(|app, _: &SwitchAccount5, window, cx| {
+                app.switch_to_account_at(4, window, cx);
+            }))
+            .on_action(cx.listener(|app, _: &SwitchAccount6, window, cx| {
+                app.switch_to_account_at(5, window, cx);
+            }))
+            .on_action(cx.listener(|app, _: &SwitchAccount7, window, cx| {
+                app.switch_to_account_at(6, window, cx);
+            }))
+            .on_action(cx.listener(|app, _: &SwitchAccount8, window, cx| {
+                app.switch_to_account_at(7, window, cx);
+            }))
+            .on_action(cx.listener(|app, _: &SwitchAccount9, window, cx| {
+                app.switch_to_account_at(8, window, cx);
+            }))
             .on_action(cx.listener(|app, _: &CloseOverlay, window, cx| {
                 app.close_overlay(window, cx);
             }))
@@ -4666,6 +4737,20 @@ impl Render for WhatsAppApp {
             )
             .into_any_element()
         });
+        let account_confirm = self.account_confirmation.map(|confirmation| {
+            let account = match confirmation {
+                account_switcher::AccountConfirmation::Switch(account)
+                | account_switcher::AccountConfirmation::Remove(account) => account,
+            };
+            account_switcher::render_account_confirmation(
+                confirmation,
+                self.account_label(account),
+                cx.entity().clone(),
+                &self.account_confirm_focus,
+                cx,
+            )
+            .into_any_element()
+        });
         let message_delete = self.delete_confirmation.as_ref().map(|confirmation| {
             message_actions::render_message_delete(
                 confirmation,
@@ -4687,7 +4772,10 @@ impl Render for WhatsAppApp {
         let paste_preview_open = paste_preview.is_some();
         let message_delete_open = message_delete.is_some();
         let media_viewer_open = self.viewer.read(cx).showing().is_some();
-        let modal_open = paste_preview_open || message_delete_open || media_viewer_open;
+        let modal_open = paste_preview_open
+            || message_delete_open
+            || media_viewer_open
+            || account_confirm.is_some();
         let call_overlay = (connected && !modal_open)
             .then(|| render_call_overlay(self, window, cx))
             .flatten();
@@ -4733,6 +4821,7 @@ impl Render for WhatsAppApp {
         .children(paste_preview)
         .children(message_delete)
         .children(call_overlay)
+        .children(account_confirm)
         .child(self.notices().clone())
         // Cached views report their surfaces in prepaint. Move focus after
         // drawing, when focus can schedule the frame that delivers blur/focus.

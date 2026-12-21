@@ -305,6 +305,7 @@ pub fn render_connected_view(
             app.unread_destination_count(Destination::Channels),
             app.unread_destination_count(Destination::Communities),
         ],
+        app.account_chips(),
         entity.clone(),
         layout,
         cx,

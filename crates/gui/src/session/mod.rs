@@ -1999,20 +1999,11 @@ impl SessionHandle {
         rx
     }
 
-    /// Purge one account's session and state, keeping its id to pair again.
+    /// Remove one account for good; its id is never reissued.
     ///
     /// A control-plane request. The answer only says the daemon passed it
     /// on; completion shows in the next account snapshot. A dropped sender
     /// means the daemon refused it.
-    pub fn reset_account(&self, account: oxidezap_core::AccountId) -> oneshot::Receiver<()> {
-        let (tx, rx) = oneshot::channel();
-        self.ask(ClientRequest::ResetAccount { account }, Awaiting::Acted(tx));
-        rx
-    }
-
-    /// Remove one account for good; its id is never reissued.
-    ///
-    /// Answered the same way as [`Self::reset_account`].
     pub fn remove_account(&self, account: oxidezap_core::AccountId) -> oneshot::Receiver<()> {
         let (tx, rx) = oneshot::channel();
         self.ask(

@@ -403,25 +403,110 @@ fn account(
             .unwrap_or_else(|| crate::tr!(NotLinked).to_string()),
     ));
 
+    let retained = entity.clone();
+    div()
+        .flex()
+        .flex_col()
+        .gap(metrics.space_xxl())
+        .child(group(
+            label(crate::tr!(LinkedDevice), metrics, cx),
+            div()
+                .flex()
+                .flex_col()
+                .gap(metrics.space_lg())
+                .child(card(lines, metrics, cx))
+                .when(app.has_retained_history(), |this| {
+                    this.child(
+                        Button::new("account-retained-history")
+                            .label(crate::tr!(OpenRetainedHistory))
+                            .on_click(move |_, window, cx| {
+                                retained
+                                    .update(cx, |app, cx| app.open_retained_history(window, cx));
+                            }),
+                    )
+                }),
+            metrics,
+        ))
+        .child(accounts(app, entity, metrics, cx))
+        .into_any_element()
+}
+
+/// Every account the daemon holds: show one, remove one, add one.
+///
+/// The side rail switches too; this is where the full names are, and the
+/// one place an account can be removed from.
+fn accounts(
+    app: &WhatsAppApp,
+    entity: Entity<WhatsAppApp>,
+    metrics: Metrics,
+    cx: &App,
+) -> impl IntoElement + use<> {
+    let removable = app.accounts().len() > 1;
+    let add = entity.clone();
     group(
-        label(crate::tr!(LinkedDevice), metrics, cx),
+        label(crate::tr!(Accounts), metrics, cx),
         div()
             .flex()
             .flex_col()
             .gap(metrics.space_lg())
-            .child(card(lines, metrics, cx))
-            .when(app.has_retained_history(), |this| {
-                this.child(
-                    Button::new("account-retained-history")
-                        .label(crate::tr!(OpenRetainedHistory))
-                        .on_click(move |_, window, cx| {
-                            entity.update(cx, |app, cx| app.open_retained_history(window, cx));
+            .child(
+                div()
+                    .text_size(metrics.text_small())
+                    .text_color(cx.theme().muted_foreground)
+                    .child(crate::tr!(AccountsGuidance)),
+            )
+            .children(app.account_chips().into_iter().map(|chip| {
+                let account = chip.id;
+                let switch = entity.clone();
+                let remove = entity.clone();
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(metrics.space_md())
+                    .child(div().flex_1().child(chip.title.clone()))
+                    .when(!chip.active, |row| {
+                        row.child(
+                            Button::new(gpui::SharedString::from(format!(
+                                "settings-account-switch-{}",
+                                account.get()
+                            )))
+                            .label(crate::tr!(SwitchAccount))
+                            .small()
+                            .on_click(move |_, window, cx| {
+                                switch.update(cx, |app, cx| {
+                                    app.request_account_switch(account, window, cx)
+                                });
+                            }),
+                        )
+                    })
+                    .when(removable, |row| {
+                        row.child(
+                            Button::new(gpui::SharedString::from(format!(
+                                "settings-account-remove-{}",
+                                account.get()
+                            )))
+                            .label(crate::tr!(RemoveAccount))
+                            .small()
+                            .danger()
+                            .outline()
+                            .on_click(move |_, _, cx| {
+                                remove
+                                    .update(cx, |app, cx| app.request_account_removal(account, cx));
+                            }),
+                        )
+                    })
+            }))
+            .child(
+                div().flex().child(
+                    Button::new("settings-account-add")
+                        .label(crate::tr!(AddAccount))
+                        .on_click(move |_, _, cx| {
+                            add.update(cx, |app, cx| app.add_account(cx));
                         }),
-                )
-            }),
+                ),
+            ),
         metrics,
     )
-    .into_any_element()
 }
 
 fn notifications(metrics: Metrics, cx: &App) -> AnyElement {

@@ -255,10 +255,6 @@ impl WhatsAppApp {
         &self.accounts
     }
 
-    pub fn active_account(&self) -> oxidezap_core::AccountId {
-        self.account_selection.active
-    }
-
     pub(super) fn accounts_changed(
         &mut self,
         snapshot: oxidezap_ipc::AccountsSnapshot,
@@ -700,7 +696,7 @@ mod tests {
             app.update(cx, |app, cx| {
                 app.switch_account(unknown, window, cx);
                 app.switch_account(legacy, window, cx);
-                assert_eq!(app.active_account(), legacy);
+                assert_eq!(app.account_selection.active, legacy);
                 assert_eq!(app.chats.len(), 1, "nothing moved, nothing cleared");
                 assert!(matches!(app.app_state, AppState::Connected));
 
@@ -709,7 +705,7 @@ mod tests {
                 // The attach is not this test's to run: it would reach for
                 // a real daemon.
                 app.reconnect_task = None;
-                assert_eq!(app.active_account(), second);
+                assert_eq!(app.account_selection.active, second);
                 assert!(app.chats.is_empty(), "the left account's chats are gone");
                 assert!(app.document_state_generation > generation);
                 assert!(matches!(app.app_state, AppState::Loading));

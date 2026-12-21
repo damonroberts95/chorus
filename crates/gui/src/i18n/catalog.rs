@@ -442,4 +442,15 @@ catalog! {
     Tomorrow0900 => ("Tomorrow 09:00", "Amanhã 09:00");
     SendTime => ("Time", "Horário");
     SelectFutureDateTime => ("Select a future date and time.", "Selecione uma data e horário futuros.");
+    Accounts => ("Accounts", "Contas");
+    AddAccount => ("Add account", "Adicionar conta");
+    SwitchAccount => ("Show", "Mostrar");
+    RemoveAccount => ("Remove account", "Remover conta");
+    RemoveAccountGuidance => ("This removes the account from this computer: its messages, media and link to your phone. Your WhatsApp account itself is not deleted.", "Isto remove a conta deste computador: mensagens, mídia e o vínculo com o seu celular. A sua conta do WhatsApp em si não é apagada.");
+    SwitchingAccountsEndsYourCall => ("Switching accounts will end your current call.", "Trocar de conta vai encerrar sua chamada atual.");
+    EndCallAndSwitch => ("End call and switch", "Encerrar chamada e trocar");
+    AccountsNeedTheDaemon => ("Accounts can't be changed while the background service is unreachable.", "Não é possível alterar contas enquanto o serviço em segundo plano está inacessível.");
+    CouldNotAddAccount => ("Could not add an account.", "Não foi possível adicionar uma conta.");
+    CouldNotRemoveAccount => ("Could not remove that account.", "Não foi possível remover essa conta.");
+    AccountsGuidance => ("Every account here stays connected and keeps receiving messages. The window shows one at a time.", "Todas as contas aqui permanecem conectadas e continuam recebendo mensagens. A janela mostra uma de cada vez.");
 }

@@ -44,4 +44,5 @@ formatted_catalog! {
     forward_limit_reached(maximum) => ("You can forward up to {maximum} messages at once.", "Você pode encaminhar até {maximum} mensagens por vez.");
     forward_partial_single(error) => ("The message was forwarded, but the rest failed: {error}", "A mensagem foi encaminhada, mas o restante falhou: {error}");
     forward_partial_multiple(count, error) => ("{count} messages were forwarded before the failure: {error}", "{count} mensagens foram encaminhadas antes da falha: {error}");
+    account_number(number) => ("Account {number}", "Conta {number}");
 }
