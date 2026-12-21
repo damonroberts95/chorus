@@ -14,8 +14,14 @@
 #
 #     packaging/macos/make-app.sh [target-dir] [output-dir]
 #
-# Defaults: target/release and target/release. The bundle is unsigned; clear
-# the quarantine flag before the first run if it was downloaded.
+# Defaults: target/release and target/release.
+#
+# Signing: the bundle is signed ad hoc unless CODESIGN_IDENTITY names a
+# certificate in the keychain (`security find-identity -v -p codesigning`).
+# Ad hoc is enough to run, but macOS keys camera and microphone permission
+# on the signature, and an ad-hoc signature changes with every build: each
+# rebuild then looks like a new app and the camera quietly stops opening.
+# Any stable certificate, even a self-signed local one, keeps the grant.
 set -eu
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -101,5 +107,16 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+
+# The daemon inside first, then the bundle, under one identity: the daemon
+# is the process that opens the camera and microphone (docs/gotchas.md).
+identity=${CODESIGN_IDENTITY:--}
+for binary in oxidezapd oxidezap-cli; do
+    if [ -x "$app/Contents/MacOS/$binary" ]; then
+        codesign --force --sign "$identity" --identifier "org.oxidezap.client.local.$binary" \
+            "$app/Contents/MacOS/$binary"
+    fi
+done
+codesign --force --sign "$identity" --identifier org.oxidezap.client.local "$app"
 
 echo "$app"
