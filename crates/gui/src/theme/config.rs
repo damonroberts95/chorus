@@ -52,6 +52,8 @@ pub struct ThemeFile {
     pub language: Option<String>,
     /// `original` or `green`: the picture that stands for the application.
     pub app_icon: Option<String>,
+    /// How many lines of the last message a chat row shows, 1 to 3.
+    pub preview_lines: Option<u8>,
 }
 
 /// A resolved, always-valid theme.
@@ -63,6 +65,9 @@ pub struct ThemeSettings {
     pub font_size: f32,
     pub language: crate::i18n::Language,
     pub app_icon: super::app_icon::AppIcon,
+    /// Lines of the last message in a chat row, within
+    /// [`super::metrics::PREVIEW_LINES`].
+    pub preview_lines: u8,
     /// What the file asked for that could not be honoured, in the order the
     /// keys appear. Empty means the file was fully applied — or absent.
     pub problems: Vec<String>,
@@ -78,6 +83,7 @@ impl Default for ThemeSettings {
             font_size: DEFAULT_FONT_SIZE,
             language: crate::i18n::Language::default(),
             app_icon: super::app_icon::AppIcon::default(),
+            preview_lines: 1,
             problems: Vec::new(),
         }
     }
@@ -139,6 +145,19 @@ impl ThemeSettings {
             }
         };
 
+        let preview_lines = match file.preview_lines {
+            None => 1,
+            Some(lines) if super::metrics::PREVIEW_LINES.contains(&lines) => lines,
+            Some(lines) => {
+                problems.push(format!(
+                    "preview_lines {lines} is outside {}–{}; using 1",
+                    super::metrics::PREVIEW_LINES.start(),
+                    super::metrics::PREVIEW_LINES.end()
+                ));
+                1
+            }
+        };
+
         let font_size = match file.font_size {
             None => DEFAULT_FONT_SIZE,
             Some(size) if (MIN_FONT_SIZE..=MAX_FONT_SIZE).contains(&size) => size,
@@ -161,6 +180,7 @@ impl ThemeSettings {
                 .map(crate::i18n::Language::parse)
                 .unwrap_or_default(),
             app_icon,
+            preview_lines,
             problems,
         }
     }
@@ -186,6 +206,7 @@ impl ThemeSettings {
             font_size: Some(self.font_size),
             language: Some(self.language.code().to_string()),
             app_icon: Some(self.app_icon.id().to_string()),
+            preview_lines: Some(self.preview_lines),
         }
     }
 }
@@ -432,6 +453,7 @@ mod tests {
             font_size: 18.0,
             language: crate::i18n::Language::Portuguese,
             app_icon: super::super::app_icon::AppIcon::Green,
+            preview_lines: 2,
             problems: Vec::new(),
         };
         settings.palette.primary = Rgb(0xff00ff);
@@ -445,6 +467,7 @@ mod tests {
         assert_eq!(reloaded.density, settings.density);
         assert_eq!(reloaded.font_size, settings.font_size);
         assert_eq!(reloaded.app_icon, settings.app_icon);
+        assert_eq!(reloaded.preview_lines, settings.preview_lines);
         assert_eq!(reloaded.language, settings.language);
     }
 

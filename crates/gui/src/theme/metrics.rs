@@ -154,7 +154,11 @@ impl std::error::Error for UnknownDensityError {}
 pub struct Metrics {
     rem_size: f32,
     density: Density,
+    preview_lines: u8,
 }
+
+/// The lines of the last message a chat row may show.
+pub const PREVIEW_LINES: std::ops::RangeInclusive<u8> = 1..=3;
 
 impl Default for Metrics {
     fn default() -> Self {
@@ -178,7 +182,26 @@ impl Metrics {
                 REFERENCE_REM
             },
             density,
+            preview_lines: 1,
         }
+    }
+
+    /// The same scale, with chat rows showing `lines` of their last message.
+    pub fn with_preview_lines(mut self, lines: u8) -> Self {
+        self.preview_lines = lines.clamp(*PREVIEW_LINES.start(), *PREVIEW_LINES.end());
+        self
+    }
+
+    /// Lines of the last message a chat row shows.
+    pub fn preview_lines(&self) -> u8 {
+        self.preview_lines
+    }
+
+    /// A chat list row: the design's height, plus a line of preview text
+    /// for each line past the first.
+    pub fn chat_list_row_height(&self) -> Pixels {
+        let extra = f32::from(self.preview_lines.saturating_sub(1));
+        self.chat_row_height() + self.text_secondary() * 1.3 * extra
     }
 
     /// The scale a window of this size can carry, from the base font the user

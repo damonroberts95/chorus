@@ -173,7 +173,7 @@ fn render_row(
                 div()
                     .absolute()
                     .left(metrics.space_md() + metrics.chat_row_padding_x() + avatar - badge * 0.8)
-                    .top((layout.chat_item_height() + avatar) * 0.5 - badge * 0.8)
+                    .top((layout.chat_list_item_height() + avatar) * 0.5 - badge * 0.8)
                     .rounded_full()
                     .border(metrics.space_xxs())
                     .border_color(ground)

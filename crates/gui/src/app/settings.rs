@@ -365,6 +365,18 @@ impl Settings {
         self.apply_draft(window, cx);
     }
 
+    pub(super) fn set_preview_lines(
+        &mut self,
+        lines: u8,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(settings) = &mut self.open {
+            settings.draft.preview_lines = lines;
+        }
+        self.apply_draft(window, cx);
+    }
+
     /// Nudge the base font, which scales the whole interface.
     pub(super) fn step_font_size(
         &mut self,

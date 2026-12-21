@@ -33,6 +33,7 @@ pub fn render(
         // Each control group gets the reading column. Translated descriptions
         // must wrap within it instead of sizing a neighbouring flex column.
         .child(render_density(settings, entity.clone(), metrics, cx))
+        .child(render_preview_lines(settings, entity.clone(), metrics, cx))
         .child(render_app_icon(settings, entity.clone(), metrics, cx))
         .child(render_font_size(settings, entity.clone(), metrics, cx))
         .child(render_theme_file(settings, entity, metrics, cx))
@@ -271,6 +272,37 @@ fn render_density(
                         entity.update(cx, |app, cx| app.set_theme_density(density, window, cx));
                     })
             })),
+        metrics,
+    )
+}
+
+/// How much of the last message each chat row shows.
+fn render_preview_lines(
+    settings: &SettingsState,
+    entity: Entity<WhatsAppApp>,
+    metrics: Metrics,
+    cx: &App,
+) -> impl IntoElement + use<> {
+    let active = settings.draft.preview_lines;
+    group(
+        label(crate::tr!(PreviewLinesSetting), metrics, cx),
+        div().flex().flex_wrap().gap(metrics.space_md()).children(
+            crate::theme::metrics::PREVIEW_LINES.map(|lines| {
+                let entity = entity.clone();
+                Button::new(SharedString::from(format!("preview-lines-{lines}")))
+                    .label(lines.to_string())
+                    .outline()
+                    .selected(lines == active)
+                    .px(metrics.space_xl())
+                    .py(metrics.space_md())
+                    .rounded(metrics.radius_md())
+                    .text_size(metrics.text_small())
+                    .cursor_pointer()
+                    .on_click(move |_, window, cx| {
+                        entity.update(cx, |app, cx| app.set_preview_lines(lines, window, cx));
+                    })
+            }),
+        ),
         metrics,
     )
 }

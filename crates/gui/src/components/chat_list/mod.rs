@@ -254,7 +254,7 @@ fn render_rows(
     let rows = Arc::clone(&props.cache.rows);
     let selected = props.selected_jid.clone();
     let media = props.media.clone();
-    let row_height = layout.chat_item_height() + metrics.chat_row_gap();
+    let row_height = layout.chat_list_item_height() + metrics.chat_row_gap();
 
     // Row sizes are resolved geometry, so they have to be rebuilt whenever the
     // metrics behind them move — the cache keys on rem size and density for

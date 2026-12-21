@@ -229,6 +229,11 @@ impl ResponsiveLayout {
         self.metrics.chat_row_height()
     }
 
+    /// A chat list row, which grows with the preview lines setting.
+    pub fn chat_list_item_height(&self) -> Pixels {
+        self.metrics.chat_list_row_height()
+    }
+
     pub fn avatar_size(&self) -> Pixels {
         self.metrics.avatar_row()
     }

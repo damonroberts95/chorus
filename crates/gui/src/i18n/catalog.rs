@@ -196,6 +196,7 @@ catalog! {
     NoChannelsYet => ("No channels yet", "Ainda não há canais");
     NoCommunitiesYet => ("No communities yet", "Ainda não há comunidades");
     NoChatsYet => ("No chats yet", "Ainda não há conversas");
+    PreviewLinesSetting => ("Message preview lines", "Linhas de prévia da mensagem");
     AllAccounts => ("All accounts", "Todas as contas");
     LoadingAllAccounts => ("Loading every account's chats…", "Carregando as conversas de todas as contas…");
     ConversationsAppearHereOnceYourPhoneFinishesSyncing => ("Conversations appear here once your phone finishes syncing.", "As conversas aparecerão aqui quando o celular terminar de sincronizar.");

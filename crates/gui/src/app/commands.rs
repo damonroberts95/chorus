@@ -436,6 +436,12 @@ impl WhatsAppApp {
             .update(cx, |settings, cx| settings.set_app_icon(icon, window, cx));
     }
 
+    pub fn set_preview_lines(&mut self, lines: u8, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings.update(cx, |settings, cx| {
+            settings.set_preview_lines(lines, window, cx)
+        });
+    }
+
     /// Nudge the base font, which scales the whole interface.
     pub fn step_font_size(&mut self, delta: f32, window: &mut Window, cx: &mut Context<Self>) {
         self.settings.update(cx, |settings, cx| {

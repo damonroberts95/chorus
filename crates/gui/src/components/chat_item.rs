@@ -57,7 +57,7 @@ pub fn render_chat_item(
         }))
         .debug_selector(|| "chat-row".into())
         .w_full()
-        .h(layout.chat_item_height())
+        .h(layout.chat_list_item_height())
         .flex()
         .items_center()
         .gap(metrics.space_lg())
@@ -224,9 +224,18 @@ fn render_preview_row(
     metrics: crate::theme::Metrics,
     cx: &App,
 ) -> impl IntoElement + use<> {
+    // Wrapped previews hang from the top, so the chip and the badge sit on
+    // the first line rather than floating in the middle of three.
+    let wraps = metrics.preview_lines() > 1;
     div()
         .flex()
-        .items_center()
+        .map(|el| {
+            if wraps {
+                el.items_start()
+            } else {
+                el.items_center()
+            }
+        })
         .gap(metrics.space_sm())
         .min_w_0()
         .children(row.kind.label().map(|label| {
@@ -259,13 +268,33 @@ fn render_preview(
     let line = || {
         div()
             .flex()
-            .items_center()
+            .map(|el| {
+                if metrics.preview_lines() > 1 {
+                    el.items_start()
+                } else {
+                    el.items_center()
+                }
+            })
             .gap(metrics.space_sm())
             .flex_1()
             .min_w_0()
             .text_size(metrics.text_secondary())
     };
-    let text = |content: String| parts::one_line().flex_1().min_w_0().child(content);
+    // One line by default; Settings can let it wrap to three, where the
+    // last one still ends in an ellipsis.
+    let lines = usize::from(metrics.preview_lines());
+    let text = |content: String| {
+        if lines > 1 {
+            div()
+                .flex_1()
+                .min_w_0()
+                .line_clamp(lines)
+                .text_ellipsis()
+                .child(content)
+        } else {
+            parts::one_line().flex_1().min_w_0().child(content)
+        }
+    };
 
     match preview {
         Preview::Empty => line()

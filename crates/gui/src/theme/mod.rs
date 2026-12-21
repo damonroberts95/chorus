@@ -96,6 +96,7 @@ impl ProductTheme {
             preset: self.preset,
             palette: self.palette,
             density: self.metrics.density(),
+            preview_lines: self.metrics.preview_lines(),
             font_size: self.base_font_size,
             language: self.language,
             app_icon: self.app_icon,
@@ -214,7 +215,8 @@ fn install_resolved(
         crate::i18n::Language::Portuguese => "pt-BR",
     });
     crate::platform::app_icon::apply(settings.app_icon);
-    let metrics = Metrics::new(settings.font_size * fit, settings.density);
+    let metrics = Metrics::new(settings.font_size * fit, settings.density)
+        .with_preview_lines(settings.preview_lines);
     apply::apply(&settings, metrics.rem_size(), cx);
     cx.set_global(ProductTheme::from_settings(
         settings, fit, metrics, loaded_at,

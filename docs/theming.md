@@ -40,6 +40,7 @@ Settings > Appearance shows the exact path it is using.
 | `font_size` | number | base size in pixels, 11 to 24. Scales the whole interface, not just text | `16` |
 | `language` | string | `en`, `pt` (unknown tags fall back to English) | `en` |
 | `app_icon` | string | `original`, `green` (the logo recoloured green). Changes the Dock icon live on macOS and the window icon on X11 | `original` |
+| `preview_lines` | number | lines of the last message each chat row shows, 1 to 3; rows grow to fit | `1` |
 
 ### Colours
 
