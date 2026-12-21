@@ -27,6 +27,7 @@
 //! hold one line is ceremony; the rule starts where there is a body to name.
 
 pub(crate) mod account;
+pub(crate) mod account_pictures;
 mod activity;
 pub mod app_icon;
 pub mod background;

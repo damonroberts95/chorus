@@ -273,6 +273,7 @@ impl WhatsAppApp {
                 }
             }
             self.accounts = snapshot.accounts;
+            self.hydrate_account_pictures();
             cx.notify();
         }
     }

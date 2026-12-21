@@ -145,10 +145,17 @@ impl WhatsAppApp {
             self.account_selection.active.get(),
             if key.is_empty() { "cleared" } else { "ready" }
         );
+        let active = self.account_selection.active;
+        if self
+            .remembered_pictures
+            .set(active, (!key.is_empty()).then_some(key))
+        {
+            self.remembered_pictures.save();
+        }
         if key.is_empty() {
             // Cleared on the phone.
             self.own_picture_key = None;
-            self.account_pictures.remove(&self.account_selection.active);
+            self.account_pictures.remove(&active);
             cx.notify();
             return;
         }
@@ -180,6 +187,26 @@ impl WhatsAppApp {
         self.account_pictures
             .insert(self.account_selection.active, picture);
         true
+    }
+
+    /// Draw every other account's remembered picture, read from the shared
+    /// media cache. The account being shown answers for itself.
+    pub(super) fn hydrate_account_pictures(&mut self) {
+        let Some(cache) = crate::session::Session::retained_media_cache() else {
+            return;
+        };
+        for overview in &self.accounts {
+            if self.account_pictures.contains_key(&overview.id) {
+                continue;
+            }
+            if let Some(picture) = self
+                .remembered_pictures
+                .key(overview.id)
+                .and_then(|key| cache.image_source(key))
+            {
+                self.account_pictures.insert(overview.id, picture);
+            }
+        }
     }
 
     /// Every account, in the daemon's order, as the switcher draws it.
