@@ -38,6 +38,10 @@ impl AppIcon {
     /// The picture's PNG bytes. `None` is the one the platform already shows:
     /// on macOS the bundle's own, so choosing it puts the Dock back rather
     /// than drawing a copy of it.
+    #[cfg_attr(
+        target_family = "wasm",
+        expect(dead_code, reason = "a page keeps the icon it was installed with")
+    )]
     pub fn png(self) -> Option<&'static [u8]> {
         match self {
             Self::Original => None,
