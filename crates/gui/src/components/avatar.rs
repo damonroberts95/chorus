@@ -93,6 +93,16 @@ impl Avatar {
         self
     }
 
+    /// A picture already decoded, held by the caller rather than looked up
+    /// in the shared cache: what the account switcher keeps for accounts
+    /// it is not showing, whose cache entries a switch clears.
+    pub fn picture_source(mut self, picture: Option<ImageSource>) -> Self {
+        if picture.is_some() {
+            self.picture = picture;
+        }
+        self
+    }
+
     pub fn picture(mut self, key: Option<String>, _cache: Option<Arc<dyn MediaCache>>) -> Self {
         self.picture = key.and_then(|key| crate::session::get_avatar_image(&key));
         self

@@ -791,6 +791,15 @@ pub struct WhatsAppApp {
     /// A switch or a removal waiting on the person's answer.
     account_confirmation: Option<account_switcher::AccountConfirmation>,
     account_confirm_focus: FocusHandle,
+    /// The width the person dragged the chat list to, for this window's
+    /// life. `None` is the layout's own width.
+    sidebar_width: Option<gpui::Pixels>,
+    /// The shown account's own picture, by its cache key, once the daemon
+    /// has one.
+    own_picture_key: Option<String>,
+    /// Each account's own picture, decoded and held here so the switcher
+    /// can draw accounts it is not showing.
+    account_pictures: HashMap<oxidezap_core::AccountId, gpui::ImageSource>,
     /// Bumped on account departure; async file drops and web pastes capture
     /// it before reading so an old account cannot offer files in a new one.
     incoming_file_epoch: u64,
@@ -1432,12 +1441,14 @@ impl WhatsAppApp {
                             });
                         }
                         app.learn_account_name(account.as_ref());
+                        app.demand_own_picture(account.as_ref());
                         app.account_name = account.as_ref().and_then(|a| a.name.clone());
                         app.account_jid = jid;
                         app.account_lid = lid;
                         cx.notify();
                     }),
                     FromDaemon::Avatar { jid, key } => entity.update(cx, |app, cx| {
+                        app.own_picture_ready(&jid, &key, cx);
                         app.last_avatar_window_fingerprint = None;
                         app.avatar_manager.on_avatar_ready(&jid, &key);
                         if let Some(chat) = app.find_chat_mut(&jid) {
@@ -1446,7 +1457,10 @@ impl WhatsAppApp {
                             cx.notify();
                         }
                     }),
-                    FromDaemon::AvatarLoaded => entity.update(cx, |_app, cx| cx.notify()),
+                    FromDaemon::AvatarLoaded => entity.update(cx, |app, cx| {
+                        app.capture_own_picture();
+                        cx.notify()
+                    }),
                     FromDaemon::AvatarFailed { jid, retryable } => entity.update(cx, |app, _cx| {
                         app.last_avatar_window_fingerprint = None;
                         app.avatar_manager.on_avatar_failed(&jid, retryable);
@@ -1627,6 +1641,9 @@ impl WhatsAppApp {
             account_names: HashMap::new(),
             account_confirmation: None,
             account_confirm_focus: cx.focus_handle(),
+            sidebar_width: None,
+            own_picture_key: None,
+            account_pictures: HashMap::new(),
             control_event_task: None,
             recorder: cx.new(|_| recording::Recorder::new()),
             audio_player: AudioPlayer::new(),
@@ -1764,6 +1781,18 @@ impl WhatsAppApp {
             self.visible_panel(),
             cx.product().metrics,
         )
+        .with_sidebar_width(self.sidebar_width)
+    }
+
+    /// Drag the chat list's edge. `None` goes back to the layout's own
+    /// width, which is what a double click on the edge asks for.
+    pub fn resize_sidebar(&mut self, width: Option<gpui::Pixels>, cx: &mut Context<Self>) {
+        if self.sidebar_width != width {
+            self.sidebar_width = width;
+            // The list's rows are measured against its width.
+            self.invalidate_chat_cache();
+            cx.notify();
+        }
     }
 
     /// Which panel a phone-width window is showing.
@@ -2478,6 +2507,9 @@ impl WhatsAppApp {
         self.forward_pick = None;
         self.forward_selection = None;
         self.forward_selection_source = None;
+        // The next account's picture arrives on its own connection; the
+        // decoded ones in `account_pictures` stay for the switcher.
+        self.own_picture_key = None;
         self.delete_confirmation = None;
         self.pending_attachment_previews.clear();
         self.notified_messages.clear();

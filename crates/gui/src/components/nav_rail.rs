@@ -122,23 +122,30 @@ fn render_account_switcher(
             } else {
                 chip.title.clone()
             };
-            Button::new(id.clone())
-                .ghost()
-                .selected(chip.active)
-                .toggled(chip.active)
-                .accessibility_id(id.clone())
-                .accessibility_label(chip.title.clone())
+            // A plain element rather than a `Button`: a button clips its
+            // content to the icon box, and at compact density that box is
+            // smaller than an avatar with a ring around it.
+            let ring = metrics.space_xxs();
+            let hover = cx.theme().list_hover;
+            div()
+                .id(id.clone())
                 .debug_selector(move || id.to_string())
+                .flex_shrink_0()
                 .size(target)
+                .flex()
+                .items_center()
+                .justify_center()
                 .rounded_full()
-                .border_2()
+                .border(ring)
                 .border_color(if chip.active {
                     cx.theme().primary
                 } else {
-                    cx.theme().border
+                    gpui::transparent_black()
                 })
-                .when(chip.active, |el| el.bg(cx.theme().list_active))
-                .tooltip(tooltip)
+                .hover(move |style| style.bg(hover))
+                .tooltip(move |window, cx| {
+                    gpui_component::tooltip::Tooltip::new(tooltip.clone()).build(window, cx)
+                })
                 .cursor_pointer()
                 .on_click(move |_, window, cx| {
                     entity.update(cx, |app, cx| {
@@ -146,14 +153,12 @@ fn render_account_switcher(
                     });
                 })
                 .child(
-                    div()
-                        .text_size(metrics.text_small())
-                        .text_color(if chip.active {
-                            cx.theme().foreground
-                        } else {
-                            parts::subtle(cx)
-                        })
-                        .child(chip.short),
+                    crate::components::Avatar::new(
+                        chip.identity.clone(),
+                        &chip.short,
+                        target - ring * 4.,
+                    )
+                    .picture_source(chip.picture.clone()),
                 )
         }))
         .child(

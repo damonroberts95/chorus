@@ -76,6 +76,9 @@ pub struct ResponsiveLayout {
     /// window's edges — a card floating over the conversation — needs both.
     viewport: Size<Pixels>,
     metrics: Metrics,
+    /// A width the person dragged the sidebar to, if any. See
+    /// [`Self::with_sidebar_width`].
+    sidebar_override: Option<Pixels>,
 }
 
 impl ResponsiveLayout {
@@ -94,7 +97,25 @@ impl ResponsiveLayout {
             mobile_panel,
             viewport,
             metrics,
+            sidebar_override: None,
         }
+    }
+
+    /// The sidebar at a width the person chose by dragging its edge.
+    ///
+    /// Honoured wherever the sidebar sits beside the conversation, and kept
+    /// between the sidebar's own minimum and half the window, so a width
+    /// chosen on a wide screen cannot squeeze the conversation out of a
+    /// narrower one. A phone shows one panel at a time and ignores it.
+    pub fn with_sidebar_width(mut self, width: Option<Pixels>) -> Self {
+        self.sidebar_override = width;
+        self
+    }
+
+    /// The narrowest and widest the sidebar may be dragged to.
+    pub fn sidebar_width_range(&self) -> (Pixels, Pixels) {
+        let min = self.metrics.sidebar_width_min();
+        (min, (self.viewport.width * 0.5).max(min))
     }
 
     /// The window this layout describes.
@@ -178,6 +199,12 @@ impl ResponsiveLayout {
     }
 
     pub fn sidebar_width(&self) -> Pixels {
+        if let Some(width) = self.sidebar_override
+            && !self.is_mobile()
+        {
+            let (min, max) = self.sidebar_width_range();
+            return width.clamp(min, max);
+        }
         match self.breakpoint {
             Breakpoint::Desktop => self.metrics.sidebar_width(),
             Breakpoint::Tablet => (self.viewport.width * 0.35).clamp(

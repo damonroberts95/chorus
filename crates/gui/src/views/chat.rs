@@ -341,6 +341,9 @@ pub fn render_connected_view(
                 cx,
             )),
         })
+        .when(layout.show_sidebar() && layout.show_chat_area(), |el| {
+            el.child(render_sidebar_handle(layout, entity.clone(), cx))
+        })
         .when(layout.show_chat_area(), |el| {
             if let Some(forward_pick) = forward_pick {
                 el.child(forward_pick)
@@ -939,4 +942,66 @@ fn render_return_banner(
                     entity.update(cx, |app, cx| app.return_to_call(cx));
                 }),
         )
+}
+
+/// What a drag on the chat list's edge carries: nothing, since the width is
+/// read off the pointer.
+#[derive(Clone, Copy)]
+struct SidebarDrag;
+
+/// A drag needs a view to draw under the pointer; the edge itself moving is
+/// all the feedback this one needs.
+struct SidebarDragPreview;
+
+impl gpui::Render for SidebarDragPreview {
+    fn render(
+        &mut self,
+        _window: &mut gpui::Window,
+        _cx: &mut gpui::Context<Self>,
+    ) -> impl IntoElement {
+        div()
+    }
+}
+
+/// The chat list's right edge, which drags to resize it.
+///
+/// Thin, and drawn as the list's border until the pointer is on it. A
+/// double click puts the width back to the layout's own.
+fn render_sidebar_handle(
+    layout: ResponsiveLayout,
+    entity: Entity<WhatsAppApp>,
+    cx: &App,
+) -> impl IntoElement + use<> {
+    let metrics = *layout.metrics();
+    let current = layout.sidebar_width();
+    let (min, max) = layout.sidebar_width_range();
+    let reset = entity.clone();
+    let border = cx.theme().border;
+    div()
+        .id("sidebar-resize")
+        .debug_selector(|| "sidebar-resize".into())
+        .flex_shrink_0()
+        .h_full()
+        .w(metrics.space_xs())
+        .border_l_1()
+        .border_color(border)
+        .hover(move |style| style.bg(border))
+        .cursor(gpui::CursorStyle::ResizeLeftRight)
+        .on_drag(SidebarDrag, |_, _, _window, cx| {
+            gpui::AppContext::new(cx, |_| SidebarDragPreview)
+        })
+        .on_drag_move(
+            move |event: &gpui::DragMoveEvent<SidebarDrag>, _window, cx| {
+                // The list ends where this edge begins, so its left side is the
+                // edge's left less the width it has now.
+                let left = event.bounds.left() - current;
+                let width = (event.event.position.x - left).clamp(min, max);
+                entity.update(cx, |app, cx| app.resize_sidebar(Some(width), cx));
+            },
+        )
+        .on_click(move |event, _window, cx| {
+            if event.click_count() == 2 {
+                reset.update(cx, |app, cx| app.resize_sidebar(None, cx));
+            }
+        })
 }

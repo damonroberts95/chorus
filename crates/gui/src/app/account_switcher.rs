@@ -27,7 +27,7 @@ pub(super) enum AccountConfirmation {
 }
 
 /// One account as the switcher draws it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct AccountChip {
     pub id: AccountId,
     /// What fits in the chip: initials, or the account's number.
@@ -35,6 +35,10 @@ pub struct AccountChip {
     /// The full name, for the tooltip and the screen reader.
     pub title: SharedString,
     pub active: bool,
+    /// The account's own profile picture, once one has been seen.
+    pub picture: Option<gpui::ImageSource>,
+    /// Drives the avatar's colour when there is no picture.
+    pub identity: SharedString,
 }
 
 /// Initials for a name, or `None` when it has no letters to take them from.
@@ -83,6 +87,70 @@ impl WhatsAppApp {
         }
     }
 
+    /// Ask for the shown account's own picture, the way a chat row asks for
+    /// a contact's.
+    pub(super) fn demand_own_picture(&mut self, identity: Option<&oxidezap_ipc::AccountIdentity>) {
+        let Some(jid) = identity.and_then(|identity| identity.jid.clone()) else {
+            return;
+        };
+        self.avatar_manager
+            .demand_chat(&crate::session::avatar::ChatDemand {
+                jid,
+                picture_id: None,
+                cache_key: None,
+            });
+        if let Some(client) = &self.client {
+            self.avatar_manager.flush_demands(client);
+        }
+    }
+
+    /// The daemon has a picture for someone; if it is this account, keep
+    /// it for the switcher and have it decoded.
+    pub(super) fn own_picture_ready(&mut self, jid: &str, key: &str, cx: &mut Context<Self>) {
+        let own = [self.account_jid.as_deref(), self.account_lid.as_deref()]
+            .into_iter()
+            .flatten()
+            .any(|own| own == jid);
+        if !own {
+            return;
+        }
+        if key.is_empty() {
+            // Cleared on the phone.
+            self.own_picture_key = None;
+            self.account_pictures.remove(&self.account_selection.active);
+            cx.notify();
+            return;
+        }
+        self.own_picture_key = Some(key.to_owned());
+        if !self.capture_own_picture() {
+            self.avatar_manager
+                .demand_chat(&crate::session::avatar::ChatDemand {
+                    jid: jid.to_owned(),
+                    picture_id: None,
+                    cache_key: Some(key.to_owned()),
+                });
+            if let Some(client) = &self.client {
+                self.avatar_manager.flush_demands(client);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Hold on to the shown account's picture once it is decoded. True
+    /// when it was.
+    pub(super) fn capture_own_picture(&mut self) -> bool {
+        let Some(picture) = self
+            .own_picture_key
+            .as_deref()
+            .and_then(crate::session::get_avatar_image)
+        else {
+            return false;
+        };
+        self.account_pictures
+            .insert(self.account_selection.active, picture);
+        true
+    }
+
     /// Every account, in the daemon's order, as the switcher draws it.
     pub fn account_chips(&self) -> Vec<AccountChip> {
         self.accounts
@@ -99,6 +167,8 @@ impl WhatsAppApp {
                     short: short.into(),
                     title: title.into(),
                     active: overview.id == self.account_selection.active,
+                    picture: self.account_pictures.get(&overview.id).cloned(),
+                    identity: format!("account-{}", overview.id.get()).into(),
                 }
             })
             .collect()
