@@ -230,7 +230,7 @@ impl WhatsAppApp {
                             return;
                         }
                         app.clear_account_view(window, cx);
-                        app.retry_connection(cx);
+                        app.connect(true, cx);
                     });
                 });
             })
@@ -247,7 +247,76 @@ impl WhatsAppApp {
         self.clear_account_view(window, cx);
         self.account_selection.active = account;
         self.save_account_selection(cx);
-        self.retry_connection(cx);
+        self.connect(true, cx);
+    }
+
+    /// Every account the daemon holds, as the control plane last said.
+    pub fn accounts(&self) -> &[oxidezap_ipc::AccountOverview] {
+        &self.accounts
+    }
+
+    pub fn active_account(&self) -> oxidezap_core::AccountId {
+        self.account_selection.active
+    }
+
+    pub(super) fn accounts_changed(
+        &mut self,
+        snapshot: oxidezap_ipc::AccountsSnapshot,
+        cx: &mut Context<Self>,
+    ) {
+        if self.accounts != snapshot.accounts {
+            self.accounts = snapshot.accounts;
+            cx.notify();
+        }
+    }
+
+    /// Whether switching away now would end a call.
+    ///
+    /// A switch ends any call on the account being left, and the person is
+    /// asked first; this is what a caller asks before it shows that
+    /// question.
+    pub fn switch_would_end_call(&self, cx: &App) -> bool {
+        self.calls.read(cx).state().stage().is_some()
+    }
+
+    /// Show another of the daemon's accounts in this window.
+    ///
+    /// Only the front end moves: the account being left keeps its session
+    /// in the daemon, and so keeps receiving, which is what lets a window
+    /// come back to it without reconnecting anything. The control
+    /// connection is kept for the same reason.
+    ///
+    /// A call on the account being left is ended, because nothing could
+    /// show or answer for it once the view is gone. The caller asks
+    /// first — see [`Self::switch_would_end_call`] — and calls this only
+    /// once the person has agreed; ending one silently is never right.
+    ///
+    /// An id the daemon did not list is ignored rather than attached to,
+    /// since it would only be refused.
+    pub fn switch_account(
+        &mut self,
+        account: oxidezap_core::AccountId,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.account_selection.active == account
+            || !self.accounts.iter().any(|known| known.id == account)
+        {
+            return;
+        }
+        if self.switch_would_end_call(cx) {
+            self.hang_up(cx);
+        }
+        // The event task first: dropping the session waits for its reader,
+        // and a reader parked for room in that queue is waiting on this
+        // thread to drain it.
+        self.event_task.take();
+        self.client.take();
+        self.clear_account_view(window, cx);
+        self.account_selection.active = account;
+        self.save_account_selection(cx);
+        self.connect(true, cx);
+        cx.notify();
     }
 
     pub fn pair_again_retaining_history(
@@ -567,6 +636,85 @@ mod tests {
                     retained: None,
                 }
             );
+        });
+    }
+
+    fn overview(id: i32) -> oxidezap_ipc::AccountOverview {
+        oxidezap_ipc::AccountOverview {
+            id: oxidezap_core::AccountId::new(id).unwrap(),
+            status: oxidezap_ipc::AccountStatus::Running,
+        }
+    }
+
+    /// Only a change is worth a repaint, and the whole set replaces the
+    /// last one: a snapshot is never a delta.
+    #[gpui::test]
+    fn an_account_snapshot_replaces_the_known_set(cx: &mut gpui::TestAppContext) {
+        let app = cx.new(WhatsAppApp::new);
+        app.update(cx, |app, cx| {
+            app.accounts_changed(
+                oxidezap_ipc::AccountsSnapshot {
+                    accounts: vec![overview(1), overview(2)],
+                },
+                cx,
+            );
+            assert_eq!(app.accounts(), &[overview(1), overview(2)]);
+            app.accounts_changed(
+                oxidezap_ipc::AccountsSnapshot {
+                    accounts: vec![overview(2)],
+                },
+                cx,
+            );
+            assert_eq!(app.accounts(), &[overview(2)]);
+        });
+    }
+
+    /// A switch moves the selection and clears the view the left account
+    /// drew, so nothing of A is on screen while B attaches. An id the
+    /// daemon did not list, or the one already shown, moves nothing.
+    #[gpui::test]
+    fn a_switch_clears_the_left_account_and_ignores_unknown_ids(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::theme::init(cx);
+        });
+        let legacy = oxidezap_core::AccountId::LEGACY;
+        let second = oxidezap_core::AccountId::new(2).unwrap();
+        let unknown = oxidezap_core::AccountId::new(7).unwrap();
+        let mut app_entity = None;
+        let window = cx.open_window(gpui::size(gpui::px(800.), gpui::px(600.)), |window, cx| {
+            let app = cx.new(|cx| {
+                let mut app = WhatsAppApp::new(cx);
+                app.app_state = AppState::Connected;
+                app.accounts = vec![overview(1), overview(2)];
+                app.chats
+                    .push(Arc::new(Chat::new("peer@example.invalid".into())));
+                app
+            });
+            app_entity = Some(app.clone());
+            gpui_component::Root::new(app, window, cx)
+        });
+        let app = app_entity.unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(window.into(), cx);
+        cx.update(|window, cx| {
+            app.update(cx, |app, cx| {
+                app.switch_account(unknown, window, cx);
+                app.switch_account(legacy, window, cx);
+                assert_eq!(app.active_account(), legacy);
+                assert_eq!(app.chats.len(), 1, "nothing moved, nothing cleared");
+                assert!(matches!(app.app_state, AppState::Connected));
+
+                let generation = app.document_state_generation;
+                app.switch_account(second, window, cx);
+                // The attach is not this test's to run: it would reach for
+                // a real daemon.
+                app.reconnect_task = None;
+                assert_eq!(app.active_account(), second);
+                assert!(app.chats.is_empty(), "the left account's chats are gone");
+                assert!(app.document_state_generation > generation);
+                assert!(matches!(app.app_state, AppState::Loading));
+                assert!(!app.switch_would_end_call(cx));
+            });
         });
     }
 

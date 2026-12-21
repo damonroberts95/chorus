@@ -77,8 +77,9 @@ pub(super) fn begin(
 
 /// Attach a frontend to one immutable account scope.
 ///
-/// The legacy wrapper above keeps current transports unchanged while the GUI
-/// grows its control connection and account switcher.
+/// A connection never changes account: switching opens a new one for the
+/// selected account (see `WhatsAppApp::switch_account`). The legacy wrapper
+/// above is what the transport tests attach through.
 pub(super) fn begin_for_account(
     link: Link,
     media: Arc<dyn MediaCache>,

@@ -298,10 +298,16 @@ impl WhatsAppApp {
             return;
         };
         let answer = client.status_mutes();
+        // The answer can land after a switch; another account's mutes
+        // must not filter this one's feed.
+        let generation = self.document_state_generation;
         cx.spawn(async move |app, cx| {
             match answer.await {
                 Ok(Ok(jids)) => {
                     let _ = app.update(cx, |app, cx| {
+                        if app.document_state_generation != generation {
+                            return;
+                        }
                         app.status_muted = jids.into_iter().collect();
                         cx.notify();
                     });

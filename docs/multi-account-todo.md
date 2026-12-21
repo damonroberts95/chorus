@@ -327,13 +327,17 @@ confirmação antes de chamar `hang_up` e prosseguir.
       de requests, e as três mutações de lifecycle (`CreateAccount` ->
       `AccountCreated`, `ResetAccount`/`RemoveAccount` -> `Accepted`) todas
       respondendo de verdade em `serve_control_client`.
-- [~] **6. GUI** — a **`ControlSession` já existe e está ligada**: a GUI abre
-      uma segunda conexão `ClientScope::Control` (`Session::connect_control`,
-      `attach::begin_control`) ao lado da de conta, e as requisições de
-      processo (`SetLogLevel`, `ShowWindow`, `ReloadPlugins`, `InstallPlugin`,
-      `RemovePlugin`, `ListInstalledPlugins`) foram movidas para ela — o plano
-      de conta as recusava. Falta o `AccountWorkspace` propriamente dito: a
-      conexão de conta continua fixa em `AccountId::LEGACY`.
+- [x] **6. GUI** — a `ControlSession` está ligada ao lado da conexão de
+      conta, e a conexão de conta segue `AccountSelection::active` (não mais
+      fixa em `AccountId::LEGACY`). A GUI consome `ControlHello`,
+      `AccountsChanged` e `Accounts` em `WhatsAppApp::accounts`.
+      `WhatsAppApp::switch_account` troca só a conexão de conta: a de
+      controle sobrevive à troca (`connect(keep_control = true)`), a visão
+      da conta deixada é limpa por `clear_account_view` e uma chamada ativa
+      é encerrada — quem chama pergunta antes via `switch_would_end_call`
+      (opção A). `SessionHandle` ganhou `create_account`, `reset_account` e
+      `remove_account`. `refresh_status_mutes` agora checa a geração antes
+      de publicar.
 - [ ] **7. UX** — switcher, Add, Reset, Remove, pairing por runtime e estado
       mínimo da conta ativa.
 - [ ] **8. Web/embedded** — registry singleton, Web Lock no daemon, um DB OPFS,

@@ -150,6 +150,12 @@ pub enum FromDaemon {
         account: AccountId,
         available: Vec<AccountId>,
     },
+    /// The daemon's current account set, from the control plane.
+    ///
+    /// Sent with the control hello, again on every registry change, and as
+    /// the answer to a listing. Always the whole set, never a delta, so the
+    /// latest one is the only one that matters.
+    Accounts(oxidezap_ipc::AccountsSnapshot),
     /// Something the session said.
     Session(Box<UiEvent>),
     /// The calls in progress at the moment this client attached.
@@ -1979,6 +1985,39 @@ impl SessionHandle {
         self.ask(
             ClientRequest::RelinkAccount { account },
             Awaiting::Account(tx),
+        );
+        rx
+    }
+
+    /// Allocate a new, unpaired account and start its runtime.
+    ///
+    /// A control-plane request. The answer is the id the daemon allocated;
+    /// an account connection to it pairs exactly as a first install does.
+    pub fn create_account(&self) -> oneshot::Receiver<Result<oxidezap_core::AccountId, String>> {
+        let (tx, rx) = oneshot::channel();
+        self.ask(ClientRequest::CreateAccount, Awaiting::Account(tx));
+        rx
+    }
+
+    /// Purge one account's session and state, keeping its id to pair again.
+    ///
+    /// A control-plane request. The answer only says the daemon passed it
+    /// on; completion shows in the next account snapshot. A dropped sender
+    /// means the daemon refused it.
+    pub fn reset_account(&self, account: oxidezap_core::AccountId) -> oneshot::Receiver<()> {
+        let (tx, rx) = oneshot::channel();
+        self.ask(ClientRequest::ResetAccount { account }, Awaiting::Acted(tx));
+        rx
+    }
+
+    /// Remove one account for good; its id is never reissued.
+    ///
+    /// Answered the same way as [`Self::reset_account`].
+    pub fn remove_account(&self, account: oxidezap_core::AccountId) -> oneshot::Receiver<()> {
+        let (tx, rx) = oneshot::channel();
+        self.ask(
+            ClientRequest::RemoveAccount { account },
+            Awaiting::Acted(tx),
         );
         rx
     }

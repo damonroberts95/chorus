@@ -746,6 +746,11 @@ pub struct WhatsAppApp {
     /// so a window that sent them there was answered "this request belongs to
     /// the control plane" — see `session::attach::begin_control`.
     control: Option<Session>,
+    /// The daemon's account set, as the control plane last reported it.
+    ///
+    /// Process-wide rather than account-scoped, so an account switch keeps
+    /// it: the control connection that feeds it survives the switch too.
+    accounts: Vec<oxidezap_ipc::AccountOverview>,
     /// Bumped on account departure; async file drops and web pastes capture
     /// it before reading so an old account cannot offer files in a new one.
     incoming_file_epoch: u64,
@@ -1286,11 +1291,16 @@ impl WhatsAppApp {
     fn spawn_control_reader(mut ui_rx: crate::session::Events, cx: &mut Context<Self>) -> Task<()> {
         cx.spawn(async move |entity: WeakEntity<Self>, cx| {
             while let Some(event) = ui_rx.recv().await {
-                if let FromDaemon::AccountRetired { account, successor } = event
-                    && entity
-                        .update(cx, |app, cx| app.account_retired(account, successor, cx))
-                        .is_err()
-                {
+                let applied = match event {
+                    FromDaemon::AccountRetired { account, successor } => {
+                        entity.update(cx, |app, cx| app.account_retired(account, successor, cx))
+                    }
+                    FromDaemon::Accounts(snapshot) => {
+                        entity.update(cx, |app, cx| app.accounts_changed(snapshot, cx))
+                    }
+                    _ => Ok(()),
+                };
+                if applied.is_err() {
                     break;
                 }
             }
@@ -1318,6 +1328,9 @@ impl WhatsAppApp {
                         .update(cx, |app, cx| {
                             app.account_unavailable(account, &available, cx)
                         }),
+                    // Only the control plane is sent the account set; an
+                    // account connection never carries it.
+                    FromDaemon::Accounts(_) => Ok(()),
                     FromDaemon::Session(event) => entity.update(cx, |app, cx| {
                         // The two events that carry media, and so the only
                         // two that can leave this window holding more of it
@@ -1569,6 +1582,7 @@ impl WhatsAppApp {
             event_task: None,
             reconnect_task: None,
             control: None,
+            accounts: Vec::new(),
             control_event_task: None,
             recorder: cx.new(|_| recording::Recorder::new()),
             audio_player: AudioPlayer::new(),
@@ -3242,6 +3256,18 @@ impl WhatsAppApp {
     }
 
     pub fn retry_connection(&mut self, cx: &mut Context<Self>) {
+        self.connect(false, cx);
+    }
+
+    /// Attach the account connection to the selected account.
+    ///
+    /// `keep_control` is for an account switch: the control plane is
+    /// process-wide, so the live one is kept rather than torn down and
+    /// opened again beside every account connection. It also carries the
+    /// window's claim on the daemon, which a switch must not drop. A retry
+    /// after a failure passes `false`, because a daemon that went away took
+    /// the control connection with it.
+    pub(super) fn connect(&mut self, keep_control: bool, cx: &mut Context<Self>) {
         self.avatar_manager.reset_connection();
         self.avatar_manager.set_session(None);
         self.last_avatar_window_fingerprint = None;
@@ -3255,9 +3281,12 @@ impl WhatsAppApp {
         // the reader to leave and a reader parked for room in that queue is
         // waiting on this very thread to drain it.
         self.event_task.take();
-        self.control_event_task.take();
         self.client.take();
-        self.control.take();
+        let keep_control = keep_control && self.control.is_some();
+        if !keep_control {
+            self.control_event_task.take();
+            self.control.take();
+        }
 
         // A failure routes back to the error screen, where retry stays
         // available.
@@ -3269,7 +3298,11 @@ impl WhatsAppApp {
             // that does not leaves the account plane usable with the global
             // requests refused, rather than failing the whole attach over a
             // second socket.
-            let control = Session::attach_control(cx).await;
+            let control = if keep_control {
+                None
+            } else {
+                Some(Session::attach_control(cx).await)
+            };
             let _ = entity.update(cx, |app, cx| {
                 match connected {
                     Ok((client, ui_rx)) => {
@@ -3288,7 +3321,7 @@ impl WhatsAppApp {
                         if app.destination == Destination::Status {
                             app.refresh_status_mutes(cx);
                         }
-                        if let Ok((control, control_rx)) = control {
+                        if let Some(Ok((control, control_rx))) = control {
                             // Its frames answer through the control session's
                             // own request table; the reader just has to keep
                             // running so those answers land.

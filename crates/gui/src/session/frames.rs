@@ -315,6 +315,17 @@ impl<'a> Frames<'a> {
             DaemonMessage::AccountRetired { account, successor } => {
                 self.publish(FromDaemon::AccountRetired { account, successor })?;
             }
+            // The account set, which only a control connection is sent. The
+            // hello's copy is the first, so a window learns the set without
+            // asking; a listing's answer carries an id nobody waits on,
+            // because the snapshot itself is the answer.
+            DaemonMessage::ControlHello { accounts, .. } => {
+                self.publish(FromDaemon::Accounts(accounts))?;
+            }
+            DaemonMessage::AccountsChanged { snapshot }
+            | DaemonMessage::Accounts { snapshot, .. } => {
+                self.publish(FromDaemon::Accounts(snapshot))?;
+            }
             DaemonMessage::AccountCreated { id, account } => {
                 if let Some(Awaiting::Account(tx)) = take_pending(self.pending, id) {
                     let _ = tx.send(Ok(account));
@@ -1250,6 +1261,41 @@ mod tests {
             Ok(FromDaemon::Ended(fault))
                 if fault.detail.contains("no longer exists")
         ));
+    }
+
+    /// Every way the control plane names the account set reaches the
+    /// window as the same event: the hello, a change, and a listing.
+    #[test]
+    fn every_account_set_frame_is_published_as_the_set() {
+        use oxidezap_ipc::{AccountOverview, AccountStatus, AccountsSnapshot};
+
+        let snapshot = AccountsSnapshot {
+            accounts: vec![AccountOverview {
+                id: oxidezap_core::AccountId::LEGACY,
+                status: AccountStatus::Running,
+            }],
+        };
+        let (sink, mut events) = super::super::sink::channel();
+        let pending = Pending::default();
+        let pictures = crate::video::LatestFrames::default();
+        let mut frames = Frames::new(&sink, &pending, &NoMedia, &pictures, Arc::new(|_, _| false));
+        let _ = frames.apply(DaemonMessage::ControlHello {
+            protocol: PROTOCOL_VERSION,
+            accounts: snapshot.clone(),
+        });
+        let _ = frames.apply(DaemonMessage::AccountsChanged {
+            snapshot: snapshot.clone(),
+        });
+        let _ = frames.apply(DaemonMessage::Accounts {
+            id: 9,
+            snapshot: snapshot.clone(),
+        });
+        for _ in 0..3 {
+            assert!(matches!(
+                events.try_recv(),
+                Ok(FromDaemon::Accounts(set)) if set == snapshot
+            ));
+        }
     }
 
     #[test]
