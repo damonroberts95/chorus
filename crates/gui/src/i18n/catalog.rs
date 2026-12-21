@@ -442,4 +442,6 @@ catalog! {
     Tomorrow0900 => ("Tomorrow 09:00", "Amanhã 09:00");
     SendTime => ("Time", "Horário");
     SelectFutureDateTime => ("Select a future date and time.", "Selecione uma data e horário futuros.");
+    Delete => ("Delete", "Apagar");
+    DeleteThisUnsentMessage => ("Delete this unsent message from your devices", "Apagar esta mensagem não enviada dos seus aparelhos");
 }

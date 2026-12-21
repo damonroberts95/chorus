@@ -166,6 +166,9 @@ pub fn render_message_bubble(
     let retry_entity = entity.clone();
     let retry_id = message_id.clone();
     let failed = message.is_failed();
+    let discard_entity = entity.clone();
+    let discard_id = message_id.clone();
+    let discard_jid = props.chat_jid.clone();
     // Whether there is anything to send again — which is not the same
     // question as whether the send failed, and drawing the button off the
     // latter offered a retry that had nothing to put on the wire.
@@ -441,25 +444,60 @@ pub fn render_message_bubble(
                             })),
                     )
                 })
-                .when(can_retry, |el| {
+                .when(can_retry || failed, |el| {
                     // Sending again is a command, not a surface: a styled div
                     // has no keyboard activation, so a failed message would
-                    // only be recoverable with a pointer.
+                    // only be recoverable with a pointer. Delete sits beside
+                    // it, so a message that will never go can be cleared
+                    // rather than left in the timeline for good.
+                    let delete_entity = discard_entity.clone();
+                    let delete_id = discard_id.clone();
+                    let delete_jid = discard_jid.clone();
                     el.child(
-                        div().mt(metrics.space_xs()).child(
-                            Button::new(ids.retry.clone())
-                                .label(crate::tr!(NotSentRetry))
-                                .ghost()
-                                .danger()
-                                .xsmall()
-                                .tooltip(crate::tr!(SendThisMessageAgain))
-                                .cursor_pointer()
-                                .on_click(move |_, window, cx| {
-                                    retry_entity.update(cx, |app, cx| {
-                                        app.retry_send(&retry_id, window, cx)
-                                    });
-                                }),
-                        ),
+                        div()
+                            .mt(metrics.space_xs())
+                            .flex()
+                            .gap(metrics.space_xs())
+                            .when(failed, |row| {
+                                row.child(
+                                    Button::new(SharedString::from(format!(
+                                        "delete-failed-{}",
+                                        delete_id
+                                    )))
+                                    .label(crate::tr!(Delete))
+                                    .ghost()
+                                    .xsmall()
+                                    .tooltip(crate::tr!(DeleteThisUnsentMessage))
+                                    .cursor_pointer()
+                                    .on_click(
+                                        move |_, _, cx| {
+                                            delete_entity.update(cx, |app, cx| {
+                                                app.request_delete_for_me(
+                                                    &delete_jid,
+                                                    &delete_id,
+                                                    cx,
+                                                )
+                                            });
+                                        },
+                                    ),
+                                )
+                            })
+                            .when(can_retry, |row| {
+                                row.child(
+                                    Button::new(ids.retry.clone())
+                                        .label(crate::tr!(NotSentRetry))
+                                        .ghost()
+                                        .danger()
+                                        .xsmall()
+                                        .tooltip(crate::tr!(SendThisMessageAgain))
+                                        .cursor_pointer()
+                                        .on_click(move |_, window, cx| {
+                                            retry_entity.update(cx, |app, cx| {
+                                                app.retry_send(&retry_id, window, cx)
+                                            });
+                                        }),
+                                )
+                            }),
                     )
                 })
                 .when(props.reaction_picker_open, |el| {

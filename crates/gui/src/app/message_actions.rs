@@ -20,13 +20,23 @@ pub(crate) fn can_delete_sent(message: &ChatMessage, for_everyone: bool, now_ms:
     message.is_from_me
         && !message.revoked
         && message.system.is_none()
-        && message.status.has_left_this_device()
+        // A message that never left can still be cleared from this side:
+        // "for me" is a local delete, synced to linked devices, and asks
+        // nothing of the server about the message itself. For everyone
+        // needs a message the recipients have.
+        && (message.status.has_left_this_device() || (!for_everyone && message.is_failed()))
         && (!for_everyone
             || now_ms.saturating_sub(message.timestamp.timestamp_millis())
                 <= 2 * 24 * 60 * 60 * 1_000)
 }
 
 impl WhatsAppApp {
+    /// Ask to delete a message for me, from a control outside the menu:
+    /// the failed bubble's own Delete. Confirmed like every delete.
+    pub fn request_delete_for_me(&mut self, jid: &str, message_id: &str, cx: &mut Context<Self>) {
+        self.begin_message_delete(jid, message_id, false, cx);
+    }
+
     pub(super) fn delete_sent_message(
         &mut self,
         jid: &str,
@@ -354,6 +364,23 @@ mod tests {
         message.timestamp = chrono::Utc.timestamp_millis_opt(now_ms).unwrap();
         message.status = MessageStatus::Sent;
         message
+    }
+
+    /// A message that never left can be cleared for me, never for
+    /// everyone: nobody else has it to delete. One still sending is neither,
+    /// because it may yet go.
+    #[test]
+    fn a_failed_message_is_deletable_for_me_only() {
+        let now = wacore::time::now_millis();
+        let mut failed = sent(now);
+        failed.status = MessageStatus::Failed;
+        assert!(can_delete_sent(&failed, false, now));
+        assert!(!can_delete_sent(&failed, true, now));
+
+        let mut pending = sent(now);
+        pending.status = MessageStatus::Pending;
+        assert!(!can_delete_sent(&pending, false, now));
+        assert!(!can_delete_sent(&pending, true, now));
     }
 
     #[gpui::test]
