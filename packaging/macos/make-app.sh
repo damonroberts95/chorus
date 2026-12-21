@@ -119,4 +119,13 @@ for binary in oxidezapd oxidezap-cli; do
 done
 codesign --force --sign "$identity" --identifier org.oxidezap.client.local "$app"
 
+# The Dock and Finder cache a bundle's icon by path. A rebuild in place with a
+# different ICON= kept showing the old picture whenever the app was not
+# running; re-registering the bundle makes them read the new one.
+touch "$app"
+lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+if [ -x "$lsregister" ]; then
+    "$lsregister" -f "$app" || true
+fi
+
 echo "$app"
