@@ -103,10 +103,20 @@ impl WhatsAppApp {
 
     /// Ask for the shown account's own picture, the way a chat row asks for
     /// a contact's.
-    pub(super) fn demand_own_picture(&mut self, identity: Option<&oxidezap_ipc::AccountIdentity>) {
-        let Some(jid) = identity.and_then(|identity| identity.jid.as_deref().map(bare_jid)) else {
+    ///
+    /// Only while WhatsApp is connected: the daemon answers a picture asked
+    /// for before then with a refusal that is not retried for minutes.
+    pub(super) fn demand_own_picture(&mut self) {
+        if !matches!(self.app_state, AppState::Connected) {
+            return;
+        }
+        let Some(jid) = self.account_jid.as_deref().map(bare_jid) else {
             return;
         };
+        log::debug!(
+            "asking for account {}'s own picture",
+            self.account_selection.active.get()
+        );
         self.avatar_manager
             .demand_chat(&crate::session::avatar::ChatDemand {
                 jid,
@@ -130,6 +140,11 @@ impl WhatsAppApp {
         if !own {
             return;
         }
+        log::debug!(
+            "account {}'s own picture is {}",
+            self.account_selection.active.get(),
+            if key.is_empty() { "cleared" } else { "ready" }
+        );
         if key.is_empty() {
             // Cleared on the phone.
             self.own_picture_key = None;

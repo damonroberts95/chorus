@@ -1441,10 +1441,14 @@ impl WhatsAppApp {
                             });
                         }
                         app.learn_account_name(account.as_ref());
-                        app.demand_own_picture(account.as_ref());
+                        let identity_changed =
+                            app.account_jid != account.as_ref().and_then(|a| a.jid.clone());
                         app.account_name = account.as_ref().and_then(|a| a.name.clone());
                         app.account_jid = jid;
                         app.account_lid = lid;
+                        if identity_changed {
+                            app.demand_own_picture();
+                        }
                         cx.notify();
                     }),
                     FromDaemon::Avatar { jid, key } => entity.update(cx, |app, cx| {

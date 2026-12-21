@@ -162,6 +162,9 @@ impl WhatsAppApp {
             }
             UiEvent::AvatarReady { jid, key } => {
                 self.avatar_manager.on_avatar_ready(&jid, &key);
+                // The daemon announces pictures as session events; the
+                // account's own is one of them, and the switcher keeps it.
+                self.own_picture_ready(&jid, &key, cx);
                 if let Some(chat) = self.find_chat_mut(&jid) {
                     // An empty key is WhatsApp saying this chat has no
                     // picture: the placeholder is the right drawing, and any
@@ -245,6 +248,10 @@ impl WhatsAppApp {
             UiEvent::Connected => {
                 self.recovery.update(cx, |recovering, _| recovering.stop());
                 self.app_state = AppState::Connected;
+                // Only now: asked before WhatsApp is up, the daemon refuses
+                // the picture for good and the front end waits out a long
+                // cooldown before asking again.
+                self.demand_own_picture();
                 cx.notify();
             }
             UiEvent::LoggedOut(message) => {
