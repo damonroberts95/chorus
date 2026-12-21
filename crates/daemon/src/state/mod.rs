@@ -51,6 +51,10 @@ pub struct StateHub {
     id: u64,
     state: StateStore,
     out: Fanout,
+    /// Called whenever who this account is linked as changes, so the
+    /// registry can republish the account list with its name. Set once, by
+    /// [`crate::account::AccountRegistry::insert`].
+    identity_changed: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
 
 /// One attached client that owns a window, counted while it is connected.
@@ -75,6 +79,7 @@ impl StateHub {
             id: NEXT.fetch_add(1, Ordering::Relaxed),
             state: StateStore::new(),
             out: Fanout::new(),
+            identity_changed: std::sync::OnceLock::new(),
         })
     }
 
@@ -197,12 +202,31 @@ impl StateHub {
             return;
         }
         self.apply(Change::live(DaemonEvent::AccountChanged(account)));
+        self.identity_changed();
+    }
+
+    /// Who this account is linked as, if it knows yet.
+    pub fn account_identity(&self) -> Option<oxidezap_ipc::AccountIdentity> {
+        self.state.account()
+    }
+
+    /// Run `changed` whenever [`Self::account_identity`] changes. Only the
+    /// first caller is kept: a hub belongs to one registry.
+    pub fn on_identity_change(&self, changed: impl Fn() + Send + Sync + 'static) {
+        let _ = self.identity_changed.set(Box::new(changed));
+    }
+
+    fn identity_changed(&self) {
+        if let Some(changed) = self.identity_changed.get() {
+            changed();
+        }
     }
 
     /// Everything this account had, gone with it. See
     /// [`StateStore::forget_account`].
     pub fn forget_account(&self) {
         self.state.forget_account();
+        self.identity_changed();
     }
 
     /// Which account the hub is holding, for a task that has to outlive its

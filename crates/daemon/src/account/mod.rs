@@ -228,6 +228,9 @@ pub struct AccountRegistry {
     /// stores to, where that question has no authoritative answer and the
     /// caller keeps the refusal it always sent.
     stores: std::sync::OnceLock<Arc<StoreRegistry>>,
+    /// This registry, for the identity hook each inserted hub calls: the
+    /// hub outlives no registry, and a strong pointer would be a cycle.
+    this: std::sync::Weak<Self>,
 }
 
 impl AccountRegistry {
@@ -237,7 +240,8 @@ impl AccountRegistry {
         let (overview, _) = watch::channel(Arc::new(AccountsSnapshot {
             accounts: Vec::new(),
         }));
-        Arc::new(Self {
+        Arc::new_cyclic(|this| Self {
+            this: this.clone(),
             relink: tokio::sync::Mutex::new(()),
             construction: tokio::sync::Mutex::new(()),
             accounts: RwLock::new(HashMap::new()),
@@ -306,6 +310,16 @@ impl AccountRegistry {
             Entry::Occupied(_) => false,
         };
         if inserted {
+            if let Some(runtime) = self.get(id) {
+                // A name learned after the insert reaches the control plane
+                // too, so a switcher can label every account.
+                let this = self.this.clone();
+                runtime.hub().on_identity_change(move || {
+                    if let Some(registry) = this.upgrade() {
+                        registry.publish_snapshot();
+                    }
+                });
+            }
             self.publish_snapshot();
         }
         inserted
@@ -561,6 +575,7 @@ impl AccountRegistry {
             .map(|runtime| AccountOverview {
                 id: runtime.id(),
                 status: runtime.status(),
+                identity: runtime.hub().account_identity(),
             })
             .collect();
         accounts.sort_by_key(|account| account.id.get());
@@ -1747,6 +1762,31 @@ mod tests {
             |_| {},
         )));
         Arc::new(AccountRuntime::new(id, hub, plugins, commands))
+    }
+
+    /// The control plane names each account as soon as its hub learns who
+    /// it is linked as, and stops naming it once that is forgotten, so a
+    /// switcher can label accounts it has never attached to.
+    #[test]
+    fn a_learned_identity_is_republished_in_the_account_list() {
+        let registry = AccountRegistry::new();
+        let account = runtime(4);
+        assert!(registry.insert(Arc::clone(&account)));
+        assert_eq!(registry.snapshot().accounts[0].identity, None);
+
+        let identity = oxidezap_ipc::AccountIdentity {
+            name: Some("Synthetic".into()),
+            jid: Some("15550001111@s.whatsapp.net".into()),
+            lid: None,
+        };
+        account.hub().set_account(identity.clone());
+        assert_eq!(
+            registry.snapshot().accounts[0].identity.as_ref(),
+            Some(&identity)
+        );
+
+        account.hub().forget_account();
+        assert_eq!(registry.snapshot().accounts[0].identity, None);
     }
 
     #[tokio::test]

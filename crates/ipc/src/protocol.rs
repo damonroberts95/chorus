@@ -283,6 +283,11 @@ pub enum AccountStatus {
 pub struct AccountOverview {
     pub id: oxidezap_core::AccountId,
     pub status: AccountStatus,
+    /// Who the account is linked as, once it knows. Lets a switcher name
+    /// every account without attaching to each one. Absent from an older
+    /// daemon, and from an account that has not paired yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<AccountIdentity>,
 }
 
 /// Current set of local accounts. Intermediate lifecycle states may be
@@ -1665,6 +1670,7 @@ mod tests {
                 accounts: vec![AccountOverview {
                     id,
                     status: AccountStatus::Starting,
+                    identity: None,
                 }],
             },
         };
@@ -1683,6 +1689,7 @@ mod tests {
                 accounts: vec![AccountOverview {
                     id,
                     status: AccountStatus::Running,
+                    identity: None,
                 }],
             },
         };

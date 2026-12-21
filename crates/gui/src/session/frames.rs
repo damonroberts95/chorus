@@ -1273,6 +1273,7 @@ mod tests {
             accounts: vec![AccountOverview {
                 id: oxidezap_core::AccountId::LEGACY,
                 status: AccountStatus::Running,
+                identity: None,
             }],
         };
         let (sink, mut events) = super::super::sink::channel();

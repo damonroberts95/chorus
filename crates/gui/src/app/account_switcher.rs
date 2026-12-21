@@ -58,6 +58,25 @@ fn jid_user(jid: &str) -> &str {
     user.split([':', '.']).next().unwrap_or(user)
 }
 
+/// A JID without its device: `user:12@server` is `user@server`. An
+/// account's own identity names this device; its picture belongs to the
+/// person.
+fn bare_jid(jid: &str) -> String {
+    match jid.split_once('@') {
+        Some((user, server)) => format!("{}@{server}", jid_user(user)),
+        None => jid.to_owned(),
+    }
+}
+
+/// What to call an account: its push name, else its number.
+pub(super) fn label_for(identity: &oxidezap_ipc::AccountIdentity) -> Option<String> {
+    identity
+        .name
+        .clone()
+        .filter(|name| !name.trim().is_empty())
+        .or_else(|| identity.jid.as_deref().map(|jid| jid_user(jid).to_owned()))
+}
+
 impl WhatsAppApp {
     /// The name this window knows an account by.
     ///
@@ -76,12 +95,7 @@ impl WhatsAppApp {
         let Some(identity) = identity else {
             return;
         };
-        let name = identity
-            .name
-            .clone()
-            .filter(|name| !name.trim().is_empty())
-            .or_else(|| identity.jid.as_deref().map(|jid| jid_user(jid).to_owned()));
-        if let Some(name) = name {
+        if let Some(name) = label_for(identity) {
             self.account_names
                 .insert(self.account_selection.active, name);
         }
@@ -90,7 +104,7 @@ impl WhatsAppApp {
     /// Ask for the shown account's own picture, the way a chat row asks for
     /// a contact's.
     pub(super) fn demand_own_picture(&mut self, identity: Option<&oxidezap_ipc::AccountIdentity>) {
-        let Some(jid) = identity.and_then(|identity| identity.jid.clone()) else {
+        let Some(jid) = identity.and_then(|identity| identity.jid.as_deref().map(bare_jid)) else {
             return;
         };
         self.avatar_manager
@@ -107,10 +121,12 @@ impl WhatsAppApp {
     /// The daemon has a picture for someone; if it is this account, keep
     /// it for the switcher and have it decoded.
     pub(super) fn own_picture_ready(&mut self, jid: &str, key: &str, cx: &mut Context<Self>) {
+        let jid = bare_jid(jid);
+        let jid = jid.as_str();
         let own = [self.account_jid.as_deref(), self.account_lid.as_deref()]
             .into_iter()
             .flatten()
-            .any(|own| own == jid);
+            .any(|own| bare_jid(own) == jid);
         if !own {
             return;
         }
@@ -232,6 +248,7 @@ impl WhatsAppApp {
                             app.accounts.push(oxidezap_ipc::AccountOverview {
                                 id: account,
                                 status: oxidezap_ipc::AccountStatus::Starting,
+                                identity: None,
                             });
                         }
                         app.request_account_switch(account, window, cx);
@@ -421,5 +438,15 @@ mod tests {
         assert_eq!(jid_user("15550001111@s.whatsapp.net"), "15550001111");
         assert_eq!(jid_user("15550001111:12@s.whatsapp.net"), "15550001111");
         assert_eq!(jid_user("plain"), "plain");
+    }
+
+    #[test]
+    fn a_device_jid_names_its_person() {
+        assert_eq!(
+            bare_jid("15550001111:12@s.whatsapp.net"),
+            "15550001111@s.whatsapp.net"
+        );
+        assert_eq!(bare_jid("123456:3@lid"), "123456@lid");
+        assert_eq!(bare_jid("plain"), "plain");
     }
 }

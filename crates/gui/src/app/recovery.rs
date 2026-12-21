@@ -261,6 +261,17 @@ impl WhatsAppApp {
         cx: &mut Context<Self>,
     ) {
         if self.accounts != snapshot.accounts {
+            // A daemon that names its accounts saves the switcher from
+            // waiting for each one to be shown before it has a label.
+            for overview in &snapshot.accounts {
+                if let Some(name) = overview
+                    .identity
+                    .as_ref()
+                    .and_then(super::account_switcher::label_for)
+                {
+                    self.account_names.insert(overview.id, name);
+                }
+            }
             self.accounts = snapshot.accounts;
             cx.notify();
         }
@@ -639,6 +650,7 @@ mod tests {
         oxidezap_ipc::AccountOverview {
             id: oxidezap_core::AccountId::new(id).unwrap(),
             status: oxidezap_ipc::AccountStatus::Running,
+            identity: None,
         }
     }
 

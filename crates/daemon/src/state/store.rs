@@ -241,6 +241,11 @@ impl StateStore {
         }
     }
 
+    /// Who this account is linked as, if it knows yet.
+    pub(super) fn account(&self) -> Option<oxidezap_ipc::AccountIdentity> {
+        self.lock().account.clone()
+    }
+
     /// Whether this identity is the one already held, and so not news.
     pub(super) fn holds_account(&self, account: &oxidezap_ipc::AccountIdentity) -> bool {
         self.lock().account.as_ref() == Some(account)
