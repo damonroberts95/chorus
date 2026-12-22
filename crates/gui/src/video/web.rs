@@ -357,8 +357,8 @@ impl StreamingVideoDecoder {
 
     /// The newest decoded frame, if one has arrived yet.
     #[must_use]
-    pub fn current_frame(&self) -> Option<&StreamingFrame> {
-        self.current_frame.as_ref()
+    pub fn current_frame(&self) -> Option<StreamingFrame> {
+        self.current_frame.clone()
     }
 
     /// Back to the beginning, with frame zero on its way.

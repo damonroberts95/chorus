@@ -3562,7 +3562,8 @@ impl WhatsAppApp {
             // and a loop that ended immediately left the poster frame
             // nowhere to arrive. A third of a second, after which the last
             // frame is what the video is worth showing anyway.
-            const SETTLING_POLLS: u8 = 10;
+            const POLL_MS: u64 = 16;
+            const SETTLING_POLLS: u8 = 20;
             let mut settling = 0u8;
 
             loop {
@@ -3600,8 +3601,12 @@ impl WhatsAppApp {
                     }
                 }
 
-                // Wait for next frame (~30 fps)
-                crate::platform::sleep(std::time::Duration::from_millis(33)).await;
+                // Twice a frame at thirty a second. Polling at the frame rate
+                // itself beat against the video's own clock and showed some
+                // frames twice and skipped others; the poll is cheap now the
+                // decode is off this thread, and only a changed picture
+                // redraws.
+                crate::platform::sleep(std::time::Duration::from_millis(POLL_MS)).await;
 
                 // Update frame
                 let should_stop = entity

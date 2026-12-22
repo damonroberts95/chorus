@@ -38,8 +38,9 @@ use super::geometry::{
     MAX_VIDEO_PIXELS, declares_more_than, declares_unreadably, frame_byte_len, write_bgra_rotated,
 };
 
-/// Streaming video decoder that decodes frames on-demand.
-pub struct StreamingVideoDecoder {
+/// The decode itself, run inline by whoever owns it: the worker thread behind
+/// [`StreamingVideoDecoder`], and the tests, which want an answer in hand.
+pub(crate) struct Inline {
     /// The container's video track: its samples, its parameter sets and its
     /// timing, read by the demux both targets share.
     track: Track,
@@ -59,7 +60,7 @@ pub struct StreamingVideoDecoder {
     frame_size: (usize, usize),
 }
 
-impl StreamingVideoDecoder {
+impl Inline {
     /// Create a new streaming video decoder from MP4 data
     pub fn new(mp4_data: &[u8]) -> Result<Self> {
         // The declared frame is bounded before the container is walked; see
@@ -378,15 +379,6 @@ impl StreamingVideoDecoder {
         }
     }
 
-    /// Why the decoder stopped, if it has.
-    ///
-    /// Never: this decoder reports a refused sample where it happens and
-    /// carries no failure past it. The browser's is asynchronous and does,
-    /// so the player asks both and only one ever answers.
-    pub fn failure(&self) -> Option<String> {
-        None
-    }
-
     /// Get current decoded frame
     pub fn current_frame(&self) -> Option<&StreamingFrame> {
         self.current_frame.as_ref()
@@ -409,6 +401,150 @@ impl StreamingVideoDecoder {
     /// Take the audio data (consumes it from the decoder)
     pub fn take_audio(&mut self) -> Option<VideoAudio> {
         self.track.audio.take()
+    }
+}
+
+/// A video attachment's decoder, decoding on a thread of its own.
+///
+/// openh264 and the colour conversion are both CPU work, tens of
+/// milliseconds a frame for a phone's 1080p video, and they used to run in
+/// the playback poll on the thread that draws the window: playback fell
+/// behind its own clock and the window stuttered with it. Here a seek is a
+/// request, answered on a later poll — the same shape the browser's decoder
+/// has always had, which the player already waits for.
+///
+/// Requests are coalesced: a worker that fell behind jumps to the newest
+/// position asked for rather than decoding every one it missed.
+pub struct StreamingVideoDecoder {
+    frame_count: usize,
+    duration: Duration,
+    audio: Option<VideoAudio>,
+    requests: std::sync::mpsc::Sender<Request>,
+    shown: Arc<std::sync::Mutex<Option<StreamingFrame>>>,
+}
+
+enum Request {
+    Seek(Duration),
+    Frame(usize),
+    Reset,
+    Release,
+}
+
+impl StreamingVideoDecoder {
+    /// Read the container and decode the poster frame, here, so the first
+    /// picture is in hand before anybody asks; then hand the decode to its
+    /// thread.
+    pub fn new(mp4_data: &[u8]) -> Result<Self> {
+        let mut inline = Inline::new(mp4_data)?;
+        inline.seek_to_frame(0);
+        let frame_count = inline.frame_count();
+        let duration = inline.duration();
+        let audio = inline.take_audio();
+        let shown = Arc::new(std::sync::Mutex::new(inline.current_frame().cloned()));
+        let (requests, inbox) = std::sync::mpsc::channel::<Request>();
+        let publish = Arc::clone(&shown);
+        std::thread::Builder::new()
+            .name("video-decode".into())
+            .spawn(move || {
+                // Ends when the decoder is dropped and the sender with it.
+                while let Ok(first) = inbox.recv() {
+                    let mut request = first;
+                    // Only the newest seek matters; a reset or a release is
+                    // acted on where it falls.
+                    while let Ok(next) = inbox.try_recv() {
+                        match (&request, &next) {
+                            (
+                                Request::Seek(_) | Request::Frame(_),
+                                Request::Seek(_) | Request::Frame(_),
+                            ) => {
+                                request = next;
+                            }
+                            _ => {
+                                apply(&mut inline, request, &publish);
+                                request = next;
+                            }
+                        }
+                    }
+                    apply(&mut inline, request, &publish);
+                }
+            })
+            .context("Failed to start the video decode thread")?;
+        Ok(Self {
+            frame_count,
+            duration,
+            audio,
+            requests,
+            shown,
+        })
+    }
+
+    /// Get total number of frames
+    pub fn frame_count(&self) -> usize {
+        self.frame_count
+    }
+
+    /// Get video duration
+    pub fn duration(&self) -> Duration {
+        self.duration
+    }
+
+    /// Ask for the picture at a time; it arrives on a later poll.
+    pub fn seek(&mut self, time: Duration) {
+        let _ = self.requests.send(Request::Seek(time));
+    }
+
+    /// Ask for the picture at a presentation rank.
+    pub fn seek_to_frame(&mut self, target_rank: usize) {
+        let _ = self.requests.send(Request::Frame(target_rank));
+    }
+
+    /// Why the decoder stopped, if it has.
+    ///
+    /// Never: this decoder reports a refused sample where it happens and
+    /// carries no failure past it. The browser's is asynchronous and does,
+    /// so the player asks both and only one ever answers.
+    pub fn failure(&self) -> Option<String> {
+        None
+    }
+
+    /// The newest picture the worker has published.
+    pub fn current_frame(&self) -> Option<StreamingFrame> {
+        self.shown
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// Drop conversion scratch while cached.
+    pub fn release(&mut self) {
+        let _ = self.requests.send(Request::Release);
+    }
+
+    /// Back to the beginning, with frame zero on its way.
+    pub fn reset(&mut self) {
+        let _ = self.requests.send(Request::Reset);
+    }
+
+    /// Take the audio data (consumes it from the decoder)
+    pub fn take_audio(&mut self) -> Option<VideoAudio> {
+        self.audio.take()
+    }
+}
+
+fn apply(inline: &mut Inline, request: Request, shown: &std::sync::Mutex<Option<StreamingFrame>>) {
+    match request {
+        Request::Seek(time) => inline.seek(time),
+        Request::Frame(rank) => inline.seek_to_frame(rank),
+        Request::Reset => inline.reset(),
+        Request::Release => {
+            inline.release();
+            return;
+        }
+    }
+    if let Some(frame) = inline.current_frame() {
+        *shown
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(frame.clone());
     }
 }
 
@@ -498,10 +634,31 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_poster_is_in_hand_and_a_seek_lands_on_a_later_poll() {
+        let mut decoder = StreamingVideoDecoder::new(&synthetic_video()).unwrap();
+        assert_eq!(decoder.current_frame().expect("poster").index, 0);
+        // A burst, as a poll that fell behind would send: only the newest
+        // needs answering.
+        for rank in [1, 2, 3, 7] {
+            decoder.seek_to_frame(rank);
+        }
+        let deadline = wacore::time::Instant::now() + std::time::Duration::from_secs(5);
+        while decoder.current_frame().map(|frame| frame.index) != Some(7) {
+            assert!(wacore::time::Instant::now() < deadline, "the worker never answered");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        decoder.reset();
+        while decoder.current_frame().map(|frame| frame.index) != Some(0) {
+            assert!(wacore::time::Instant::now() < deadline, "the reset never landed");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
+    #[test]
     fn release_drops_scratch_without_redecoding_cached_frames() {
         let data = synthetic_video();
-        let mut decoder = StreamingVideoDecoder::new(&data).unwrap();
-        let mut reference = StreamingVideoDecoder::new(&data).unwrap();
+        let mut decoder = Inline::new(&data).unwrap();
+        let mut reference = Inline::new(&data).unwrap();
         for _ in 0..20 {
             for rank in [0, 3, 7, 2] {
                 decoder.release();
@@ -554,7 +711,7 @@ pub(crate) mod tests {
         let legacy = std::env::var_os("OXIDE_VIDEO_PROFILE_LEGACY").is_some();
         let mut decoders = Vec::new();
         for _ in 0..10 {
-            let mut decoder = StreamingVideoDecoder::new(&data).unwrap();
+            let mut decoder = Inline::new(&data).unwrap();
             decoder.seek(decoder.duration() / 2);
             assert!(decoder.current_frame().is_some());
             decoders.push(decoder);
