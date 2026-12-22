@@ -39,6 +39,8 @@ pub struct ViewerProps {
     /// current frame instead.
     pub image: Option<RetainedImage>,
     pub frame: Option<Arc<RenderImage>>,
+    /// Whether the video shown is playing; false for a picture.
+    pub playing: bool,
     pub is_loading: bool,
     pub author: SharedString,
 }
@@ -57,7 +59,8 @@ pub fn render_media_viewer(
     let prev_entity = entity.clone();
     let next_entity = entity.clone();
     let close_entity = entity.clone();
-    let save_entity = entity;
+    let save_entity = entity.clone();
+    let play_entity = entity;
     let message_id = props.message.id.clone();
     let can_step = viewer.can_step();
     let position: Option<SharedString> = viewer.position().map(Into::into);
@@ -171,20 +174,60 @@ pub fn render_media_viewer(
                             // this they bubble to the scrim and dismiss the
                             // viewer, so a mis-aimed drag on the photo closes
                             // the thing being looked at.
+                            //
+                            // A video takes the whole stage and a click plays
+                            // or pauses it; a picture keeps its own size.
                             div()
                                 .id("viewer-frame")
+                                .relative()
                                 .flex()
+                                .items_center()
+                                .justify_center()
                                 .max_w_full()
                                 .max_h_full()
-                                .on_click(|_, _window, cx| cx.stop_propagation())
+                                .when(is_video, |el| el.size_full().cursor_pointer())
+                                .on_click(move |_, _window, cx| {
+                                    cx.stop_propagation();
+                                    if is_video {
+                                        play_entity
+                                            .update(cx, |app, cx| app.toggle_viewer_video(cx));
+                                    }
+                                })
                                 .child(render_frame(
                                     props.image,
                                     props.frame,
                                     is_video,
-                                    props.is_loading,
+                                    // A video with nothing drawn yet is
+                                    // being fetched or started.
+                                    props.is_loading || is_video,
                                     metrics,
                                     cx,
-                                )),
+                                ))
+                                .when(is_video && !props.playing, |el| {
+                                    el.child(
+                                        div()
+                                            .absolute()
+                                            .inset_0()
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .child(
+                                                div()
+                                                    .size(metrics.media_control() * 1.6)
+                                                    .rounded_full()
+                                                    .bg(parts::scrim(cx).opacity(0.55))
+                                                    .flex()
+                                                    .items_center()
+                                                    .justify_center()
+                                                    .child(
+                                                        Icon::default()
+                                                            .path("icons/play.svg")
+                                                            .text_color(parts::on_scrim(cx))
+                                                            .size(metrics.icon_media_large()),
+                                                    ),
+                                            ),
+                                    )
+                                }),
                         ),
                 )
                 .child(step_button(
@@ -323,8 +366,7 @@ fn render_frame(
     // from being visible rather than what makes it right.
     if let Some(frame) = frame {
         return img(crate::video::video_image(frame))
-            .max_w_full()
-            .max_h_full()
+            .size_full()
             .object_fit(gpui::ObjectFit::Contain)
             .rounded(metrics.radius_md())
             .into_any_element();

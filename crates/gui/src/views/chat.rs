@@ -162,6 +162,9 @@ pub fn render_connected_view(
             .then(|| app.get_decoded_image(&message.id, media, cx))
             .flatten();
         let frame = app.video_current_frame(&message.id);
+        let playing = app
+            .video_player_state(&message.id)
+            .is_some_and(|state| state.is_playing());
         let author = if message.is_from_me {
             SharedString::from(crate::tr!(You))
         } else {
@@ -175,6 +178,7 @@ pub fn render_connected_view(
                     message,
                     image,
                     frame,
+                    playing,
                     is_loading,
                     author,
                 },

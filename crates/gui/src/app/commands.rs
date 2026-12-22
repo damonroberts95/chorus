@@ -104,6 +104,7 @@ impl WhatsAppApp {
         // A photo and a voice note both want the speakers; opening one stops
         // the other rather than talking over it.
         self.stop_user_media();
+        self.play_viewer_video(cx);
         // The arrow keys follow in `sync_overlay_focus`, on this same frame —
         // and, unlike focusing here, they are handed back when the viewer
         // goes away, however it goes away.
@@ -112,7 +113,13 @@ impl WhatsAppApp {
     }
 
     pub fn close_media_viewer(&mut self, cx: &mut Context<Self>) -> bool {
+        let was_video = self.viewer_video(cx).is_some();
         let closed = self.viewer.update(cx, |state, cx| state.close(cx));
+        if closed && was_video {
+            // Closing is putting it down: the bubble behind does not carry on
+            // playing out of sight of the person who stopped watching.
+            self.stop_user_media();
+        }
         if closed {
             cx.notify();
         }
@@ -130,7 +137,35 @@ impl WhatsAppApp {
         let messages = self.find_chat(&jid).map(|chat| chat.messages.as_slice());
         self.viewer
             .update(cx, |state, cx| state.step(forward, messages, cx));
+        // The video being left stops; the one arrived at starts.
+        self.stop_user_media();
+        self.play_viewer_video(cx);
         cx.notify();
+    }
+
+    /// The message the viewer shows, when it is a video it can fetch.
+    fn viewer_video(&self, cx: &App) -> Option<(String, oxidezap_core::DownloadableMedia)> {
+        let message = self.media_viewer_message(cx)?;
+        let media = message.media.as_ref()?;
+        (media.media_type == oxidezap_core::MediaType::Video)
+            .then(|| media.downloadable.clone())
+            .flatten()
+            .map(|downloadable| (message.id.clone(), downloadable))
+    }
+
+    /// Start the video the viewer is showing, if it is one.
+    fn play_viewer_video(&mut self, cx: &mut Context<Self>) {
+        if let Some((id, downloadable)) = self.viewer_video(cx) {
+            self.toggle_video(id, downloadable, cx);
+        }
+    }
+
+    /// Play or pause the video in the viewer: a click on the picture.
+    pub fn toggle_viewer_video(&mut self, cx: &mut Context<Self>) {
+        if let Some((id, downloadable)) = self.viewer_video(cx) {
+            self.toggle_video(id, downloadable, cx);
+            cx.notify();
+        }
     }
 
     pub fn conversation_search<'a>(&self, cx: &'a App) -> Option<&'a ConversationSearch> {

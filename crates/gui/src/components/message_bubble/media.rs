@@ -11,7 +11,7 @@ use gpui::{
 };
 use gpui_component::ActiveTheme as _;
 use gpui_component::button::{Button, ButtonVariants as _};
-use gpui_component::{Disableable as _, Icon, IconName};
+use gpui_component::{Disableable as _, Icon, IconName, Sizable as _};
 use image::{AnimationDecoder as _, ImageDecoder as _};
 
 use crate::app::WhatsAppApp;
@@ -804,6 +804,8 @@ fn render_video_player(
     );
 
     let button_id: SharedString = format!("video-{}", message_id).into();
+    let expand_id = message_id.clone();
+    let expand_entity = entity.clone();
     let state = video_player_state.unwrap_or(VideoPlayerState::Idle);
     let downloadable = media_content.downloadable.clone();
     let can_download = media_content.can_download();
@@ -999,6 +1001,36 @@ fn render_video_player(
                         .into_any_element()
                 }),
         )
+        // Full screen, in the viewer, which plays it with the same player.
+        .when(downloadable.is_some() && !is_error, |el| {
+            let id: SharedString = format!("video-expand-{expand_id}").into();
+            el.child(
+                div()
+                    .absolute()
+                    .top(metrics.space_sm())
+                    .right(metrics.space_sm())
+                    .child(
+                        Button::new(id)
+                            .icon(
+                                Icon::new(IconName::Maximize)
+                                    .text_color(on_scrim)
+                                    .size(metrics.icon_small()),
+                            )
+                            .ghost()
+                            .small()
+                            .bg(scrim.opacity(0.55))
+                            .rounded_full()
+                            .tooltip(crate::tr!(PlayFullScreen))
+                            .cursor_pointer()
+                            .on_click(move |_, window, cx| {
+                                cx.stop_propagation();
+                                expand_entity.update(cx, |app, cx| {
+                                    app.open_media_viewer(&expand_id, window, cx);
+                                });
+                            }),
+                    ),
+            )
+        })
 }
 
 #[cfg(test)]

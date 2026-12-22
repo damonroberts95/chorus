@@ -644,12 +644,18 @@ pub(crate) mod tests {
         }
         let deadline = wacore::time::Instant::now() + std::time::Duration::from_secs(5);
         while decoder.current_frame().map(|frame| frame.index) != Some(7) {
-            assert!(wacore::time::Instant::now() < deadline, "the worker never answered");
+            assert!(
+                wacore::time::Instant::now() < deadline,
+                "the worker never answered"
+            );
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         decoder.reset();
         while decoder.current_frame().map(|frame| frame.index) != Some(0) {
-            assert!(wacore::time::Instant::now() < deadline, "the reset never landed");
+            assert!(
+                wacore::time::Instant::now() < deadline,
+                "the reset never landed"
+            );
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
     }

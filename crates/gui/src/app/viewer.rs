@@ -246,15 +246,21 @@ impl MediaViewer {
 /// when the viewer reaches that picture, keeping the rest of the album lazy.
 /// Missing references report an error in place and remain navigable/retryable.
 ///
-/// Pictures only. A video's bytes are an encoded stream, and the viewer has
-/// no decoder of its own — opening one would show the "cannot be shown"
-/// placeholder for something it had just called viewable. Video plays in its
-/// bubble until the viewer grows a player.
+/// A video is viewable when it can be fetched: the viewer has no decoder of
+/// its own, and plays it through the same player its bubble uses, which
+/// downloads it first if need be. One with nowhere to fetch it from would
+/// show the "cannot be shown" placeholder for something just called
+/// viewable.
 fn is_viewable(message: &ChatMessage) -> bool {
     message.media.as_ref().is_some_and(|media| {
         !message.revoked
-            && media.media_type == MediaType::Image
-            && (media.cache_key.is_some() || (!media.data.is_empty() && !media.data_is_preview))
+            && match media.media_type {
+                MediaType::Image => {
+                    media.cache_key.is_some() || (!media.data.is_empty() && !media.data_is_preview)
+                }
+                MediaType::Video => media.downloadable.is_some(),
+                _ => false,
+            }
     })
 }
 
@@ -333,13 +339,31 @@ mod tests {
     }
 
     #[test]
-    fn a_video_is_not_something_the_viewer_can_show() {
+    fn a_video_is_viewable_only_with_somewhere_to_fetch_it_from() {
         assert!(MediaViewer::open("chat".into(), "clip", &history()).is_none());
         let viewer = MediaViewer::open("chat".into(), "photo-1", &history()).expect("viewable");
         assert!(
             !viewer.items.iter().any(|id| id == "clip"),
             "and stepping does not land on one"
         );
+
+        let mut fetchable = video();
+        fetchable.downloadable = Some(oxidezap_core::DownloadableMedia {
+            direct_path: "/synthetic-clip".into(),
+            media_key: vec![],
+            file_enc_sha256: vec![],
+            file_sha256: vec![],
+            static_url: None,
+            is_thumbnail: false,
+            file_length: 0,
+            mime_type: "video/mp4".into(),
+            duration_secs: None,
+            download_type: wacore::download::MediaType::Video,
+        });
+        let mut history = history();
+        history.push(message("clip-2", Some(fetchable)));
+        let viewer = MediaViewer::open("chat".into(), "clip-2", &history).expect("a video");
+        assert_eq!(viewer.position().as_deref(), Some("3 of 3"));
     }
 
     #[test]
